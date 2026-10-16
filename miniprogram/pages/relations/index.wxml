@@ -1,0 +1,1 @@
+<view class="page"><view class="eyebrow">OUR FAMILY</view><view class="heading">一家人的一生</view><view class="hero"><view class="subheading">为每位家人留一本记忆</view><view class="muted">在同一个家族里管理父母、祖辈与自己的档案。每位成员各有最多 100 个人生节点。</view></view><button class="primary" bindtap="family">选择或添加家族成员</button><view class="note">家族成员不必各自注册账号。亲属关系图与邀请其他微信账号协作将在后续开放。</view></view>

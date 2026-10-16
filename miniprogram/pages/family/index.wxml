@@ -1,0 +1,14 @@
+<view class="page">
+  <view class="eyebrow">OUR FAMILY · 一家人的人生</view>
+  <view class="row between"><view class="heading">家族记忆册</view><text wx:if="{{families.length}}" class="link" bindtap="toggleCreate">＋ 新家族</text></view>
+  <view class="muted">选一位家人，继续珍藏他的故事。</view>
+  <view wx:if="{{error}}" class="error">{{error}}<button class="section" bindtap="reload" loading="{{loading}}">重新连接</button></view>
+  <scroll-view wx:if="{{families.length > 1}}" scroll-x class="family-tabs section"><view class="row"><button wx:for="{{families}}" wx:key="id" class="family-tab {{family.id === item.id ? 'active' : ''}}" data-id="{{item.id}}" bindtap="family">{{item.name}}</button></view></scroll-view>
+  <view wx:if="{{showCreate}}" class="card section"><view class="subheading">{{families.length ? '建立另一本家族记忆册' : '先给家族起个名字'}}</view><input value="{{name}}" maxlength="40" bindinput="name" placeholder="例如：我们这一家" /><button class="primary section" bindtap="create" loading="{{creating}}" disabled="{{creating}}">建立家族</button><view class="muted small">可以先从一位家人开始，之后陆续添加。</view></view>
+  <block wx:if="{{family}}"><view class="row between section"><view class="subheading">{{family.name}}</view><text class="muted">{{family.people.length}} 位家人</text></view>
+    <view class="people-grid"><button wx:for="{{family.people}}" wx:key="id" class="person-card" data-id="{{item.id}}" bindtap="choose" loading="{{switching === item.id}}" disabled="{{!!switching}}"><view class="initial">{{item.initial}}</view><view class="item-title">{{item.name}}</view><view class="muted small">{{item.birthYear ? item.birthYear + ' 年出生' : '出生年份待补充'}}</view><view class="person-count">{{item.nodeCount}} / 100 个节点</view></button></view>
+    <view wx:if="{{!family.people.length}}" class="card empty section"><view class="subheading">第一位故事的主人</view><view class="muted">从爸爸、外婆，或自己的名字开始。</view></view>
+    <button class="primary section" bindtap="add">＋ 添加家族成员</button>
+    <button wx:if="{{hasLegacy}}" bindtap="importLegacy">导入旧版本的本机资料</button>
+  </block><button class="section" bindtap="logout">退出登录</button><view class="footer-note">每位成员独立珍藏 · 登录账号与人物档案分开</view>
+</view>

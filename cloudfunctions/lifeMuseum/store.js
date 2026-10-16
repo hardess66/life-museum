@@ -1,0 +1,19 @@
+const PREFIX = 'lm_';
+function createStore(db) {
+  function adapter(client) {
+    return {
+      async get(collection, key) {
+        try { const result = await client.collection(PREFIX + collection).doc(key).get(); const data = result.data; if (!data || Array.isArray(data)) return Array.isArray(data) ? data[0] || null : null; const { _id, ...value } = data; return value; }
+        catch (e) { if (/DATABASE_DOCUMENT_NOT_EXIST|DOCUMENT_NOT_FOUND|does not exist|不存在/.test(String(e.errCode || '') + ' ' + String(e.message || '')) && !/collection|集合/i.test(String(e.message || ''))) return null; throw e; }
+      },
+      async set(collection, key, value) { await client.collection(PREFIX + collection).doc(key).set({ data: value }); },
+      async remove(collection, key) { await client.collection(PREFIX + collection).doc(key).remove(); }
+    };
+  }
+  return Object.assign(adapter(db), {
+    transaction: work => db.runTransaction(tx => work(adapter(tx))),
+    async scan(collection, after, limit = 20) { const r = await db.collection(PREFIX + collection).where(after ? { _id: db.command.gt(after) } : {}).orderBy('_id', 'asc').limit(limit).get(); return r.data.map(({ _id, ...value }) => value); },
+    async list(collection, where, limit = 30) { const r = await db.collection(PREFIX + collection).where(where).orderBy('preservedAt', 'desc').limit(limit).get(); return r.data.map(({ _id, ...value }) => value); }
+  });
+}
+module.exports = { createStore, PREFIX };

@@ -1,0 +1,13 @@
+const { TYPES, PRECISIONS, PRECISION_LABELS, emptyTime } = require('../../utils/events');
+Component({
+  properties: { value: { type: Object, value: null }, showEvidence: { type: Boolean, value: true } },
+  data: { types: TYPES, precisions: PRECISION_LABELS, typeIndex: 8, precisionIndex: 6 },
+  observers: { value(v) { if (v) { const types = TYPES.includes(v.type) ? TYPES : TYPES.concat(v.type); this.setData({ types, typeIndex: types.indexOf(v.type), precisionIndex: Math.max(0, PRECISIONS.indexOf(v.time.precision)) }); } } },
+  methods: {
+    field(e) { const value = JSON.parse(JSON.stringify(this.data.value)); value[e.currentTarget.dataset.field] = e.detail.value; if (e.currentTarget.dataset.field === 'location' && !value.location.trim()) value.location = null; this.triggerEvent('change', { value }); },
+    time(e) { const value = JSON.parse(JSON.stringify(this.data.value)); const key = e.currentTarget.dataset.field; if (key === 'raw') value.time = Object.assign(emptyTime(), { raw: e.detail.value }); else value.time[key] = ['startYear', 'endYear', 'month', 'day'].includes(key) ? (e.detail.value === '' ? null : Number(e.detail.value)) : e.detail.value; this.triggerEvent('change', { value }); },
+    chooseType(e) { const value = JSON.parse(JSON.stringify(this.data.value)); value.type = this.data.types[Number(e.detail.value)]; this.triggerEvent('change', { value }); },
+    choosePrecision(e) { const value = JSON.parse(JSON.stringify(this.data.value)); const precision = PRECISIONS[Number(e.detail.value)]; value.time.precision = precision; if (['unknown', 'age'].includes(precision)) { value.time.startYear = null; value.time.endYear = null; value.time.month = null; value.time.day = null; } if (!['day', 'month'].includes(precision)) value.time.month = null; if (precision !== 'day') value.time.day = null; if (precision !== 'range') value.time.endYear = null; this.triggerEvent('change', { value }); },
+    approximate(e) { const value = JSON.parse(JSON.stringify(this.data.value)); value.time.approximate = e.detail.value; this.triggerEvent('change', { value }); }
+  }
+});

@@ -1,0 +1,14 @@
+const account = require('../../services/account');
+Page({
+  data: { busy: false, error: '' },
+  async login() {
+    if (this.data.busy) return;
+    this.setData({ busy: true, error: '' });
+    try {
+      const session = await account.login();
+      if (session.familyId && session.personId) { await account.select(session.familyId, session.personId); wx.switchTab({ url: '/pages/life/index' }); }
+      else wx.reLaunch({ url: '/pages/family/index' });
+    } catch (e) { this.setData({ error: e.message }); }
+    finally { this.setData({ busy: false }); }
+  }
+});

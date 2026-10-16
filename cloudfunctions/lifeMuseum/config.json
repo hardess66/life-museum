@@ -1,0 +1,1 @@
+{"permissions":{"openapi":[]},"triggers":[{"name":"lifeBackupSweep","type":"timer","config":"0 */5 * * * * *"}]}

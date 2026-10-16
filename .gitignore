@@ -1,0 +1,12 @@
+server/node_modules/
+cloudfunctions/*/node_modules/
+server/.env
+*.log
+.checks/
+project.private.config.json
+.backups/
+.pnpm-store/
+**/.env
+**/.env.*
+!**/.env.example
+!**/.env.sample

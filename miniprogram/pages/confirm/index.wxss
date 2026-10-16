@@ -1,0 +1,1 @@
+.select{padding-bottom:24rpx;border-bottom:1rpx solid #e6e2d6;font-size:28rpx}.selection{border:1rpx solid #c5cdbb;border-radius:10rpx;padding:10rpx 18rpx;color:#818a79}.selection.checked{background:#305d51;color:#fffdf8}.candidate{margin-top:28rpx}

@@ -1,0 +1,15 @@
+{
+  "name": "life-museum-cloud",
+  "version": "2.0.0",
+  "private": true,
+  "main": "index.js",
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "@cloudbase/node-sdk": "3.17.2",
+    "openai": "7.32.0",
+    "wx-server-sdk": "4.0.2",
+    "zod": "4.6.5"
+  }
+}

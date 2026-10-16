@@ -1,0 +1,1 @@
+.person-name{font-size:48rpx;margin:0 0 4rpx}.bio{margin-top:22rpx;font-size:30rpx}.count{margin-top:30rpx;padding-top:20rpx;border-top:1rpx solid #cdd6c4;font-size:28rpx;color:#718068}.number{font-size:48rpx;color:#305d51;margin-right:12rpx;font-family:serif}.summary{margin:18rpx 0 6rpx;font-size:31rpx;color:#515e51}.empty-mark{font-family:serif;font-size:80rpx;color:#a6b297}

@@ -1,0 +1,32 @@
+const cloud = require('wx-server-sdk');
+const cloudbase = require('@cloudbase/node-sdk');
+const { createService, id } = require('./service');
+const { createStore } = require('./store');
+const { createAdapter } = require('./ai/adapters/qwen');
+const { normalizeError } = require('./ai/errors');
+cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
+const storage = cloudbase.init({ env: cloudbase.SYMBOL_CURRENT_ENV });
+const adapter = createAdapter();
+// 保留旧 version 供既有 ASR 缓存使用；整理提示词单独版本化。
+const ai = { configured: adapter.configured, version: 'life-extract-v3:' + (process.env.AI_TEXT_MODEL || 'qwen3.7-flash') + ':' + (process.env.AI_ASR_MODEL || 'qwen3-asr-flash'), extractVersion: 'life-memory-v4-flex:' + (process.env.AI_TEXT_MODEL || 'qwen3.7-flash'), extract: input => adapter.extractLifeEvents(input), transcribe: buffer => adapter.transcribeAudio({ originalname: 'record.mp3', buffer }) };
+const media = {
+  async ticket(cloudPath) {
+    const result = await storage.getUploadMetadata({ cloudPath });
+    if (!result.data || !result.data.url || !result.data.token) throw new Error('upload ticket failed');
+    const { url, token, authorization, fileId, cosFileId } = result.data;
+    return { url, token, authorization, fileID: fileId, cosFileID: cosFileId, cloudPath };
+  },
+  async remove(fileID) { await cloud.deleteFile({ fileList: [fileID] }); },
+  async upload(cloudPath, fileContent) { return (await cloud.uploadFile({ cloudPath, fileContent })).fileID; },
+  matches(fileID, path) { const match = /^cloud:\/\/([^/]+)\/(.+)$/.exec(fileID); const env = process.env.TCB_ENV || process.env.SCF_NAMESPACE; return !!match && !!env && (match[1] === env || match[1].startsWith(env + '.')) && match[2] === path; },
+  async download(fileID) { return (await cloud.downloadFile({ fileID })).fileContent; },
+  async url(fileID) { const r = await cloud.getTempFileURL({ fileList: [{ fileID, maxAge: 600 }] }); const item = r.fileList[0]; if (!item || item.status !== 0 || !item.tempFileURL) throw new Error('asset url failed'); return item.tempFileURL; }
+};
+const service = createService(createStore(cloud.database()), media, ai);
+const SAFE_CODES = new Set(['AI_PROCESSING', 'AUTH_CHANGED', 'INVALID_SNAPSHOT', 'IMPORT_TARGET_USED', 'EMPTY_AUDIO', 'LOGIN_REQUIRED', 'VALIDATION_ERROR', 'FORBIDDEN', 'NOT_FOUND', 'INVALID_OPERATION', 'PERSON_SIZE_LIMIT', 'CONFLICT', 'NODE_LIMIT', 'INVALID_ASSET', 'INVALID_AUDIO', 'STALE_INPUT', 'ALREADY_CONFIRMED', 'EMPTY_SELECTION', 'REPLACE_REQUIRED', 'NO_PERSON', 'EMPTY_RECORD', 'AUDIO_EXISTS', 'TRANSCRIPT_EXISTS', 'EMPTY_TRANSCRIPT', 'TEXT_TOO_LONG', 'OPERATION_REUSED', 'AI_DAILY_LIMIT', 'CLOUD_DATA_ERROR', 'FAMILY_LIMIT', 'PERSON_LIMIT']);
+exports.main = async event => {
+  const context = cloud.getWXContext(), userId = context.OPENID && context.APPID ? id('user', context.APPID + ':' + context.OPENID) : null;
+  if (event && event.Type === 'Timer' && !context.OPENID) return service.maintenance();
+  try { return { ok: true, userId, data: await service.handle(context, event), error: null }; }
+  catch (e) { const safe = SAFE_CODES.has(e.code) ? e : normalizeError(e); return { ok: false, userId, data: null, error: { code: safe.code, message: safe.message } }; }
+};
