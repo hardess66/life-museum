@@ -42,5 +42,6 @@ module.exports = {
   parseResponse,
   health: () => config.AI_TRANSPORT === 'cloud' ? require('./cloudClient').call('health') : call('/health'),
   transcribe: (path, recordId) => config.AI_TRANSPORT === 'cloud' ? cloudRequest('transcribe', { recordId }) : call('/api/transcribe', null, path),
+  guide: data => config.AI_TRANSPORT === 'cloud' ? cloudRequest('guide', { recordId: data.recordId, guidanceVersion: data.guidanceVersion }) : call('/api/guide', { person: data.person, topic: data.topic, messages: data.messages, guidanceVersion: data.guidanceVersion }),
   extract: data => config.AI_TRANSPORT === 'cloud' ? cloudRequest('extract', data) : call('/api/extract-events', { text: data.text, person: data.person, inputVersion: data.inputVersion })
 };

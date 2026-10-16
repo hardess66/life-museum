@@ -7,7 +7,16 @@ const { recordPermissionError } = require('../../services/recordPermission');
 const base = editorDefinition('voice');
 Page(Object.assign({}, base, {
   data: Object.assign({}, base.data, { seconds: 0, clock: '00:00', recording: false, starting: false, savingAudio: false, canRetryAudio: false, audioError: '', playing: false, transcribing: false, needSettings: false, authorizing: false, showPrivacy: false, privacyName: '小程序隐私保护指引' }),
-  onLoad(q) { base.onLoad.call(this, q); this._recorder = getRecorderService(); },
+  onLoad(q) {
+    base.onLoad.call(this, q); this._recorder = getRecorderService();
+    const linkage = this.data.record && this.data.record.guidanceParent;
+    if (linkage) {
+      try { const parent = getRepository().read().records.find(r => r.id === linkage.recordId); if (!parent || !parent.guidance) throw new Error('原对话不存在，请返回后重新打开');
+        this._guideParent = parent.id; this._guideVersion = linkage.version;
+        const last = parent.guidance.messages.slice(0, linkage.version).filter(m => m.role === 'assistant').pop(); this.setData({ guideParent: parent.id, guideQuestion: last && last.content || '讲一句你想留下的话。' });
+      } catch (e) { this.setData({ error: e.message }); }
+    }
+  },
   onShow() {
     base.onShow.call(this);
     if (!this._id) return;
@@ -66,6 +75,13 @@ Page(Object.assign({}, base, {
       this.setData({ record: updated, text: updated.currentText, count: updated.currentText.length, remaining: 10000 - updated.currentText.length, saveState: '原始转写已保存，可修改当前文本' });
     } catch (e) { if (this._active) this.setData({ error: e.message }); }
     finally { this._transcription = null; if (this._active) this.setData({ transcribing: false }); }
+  },
+  async useAsAnswer() {
+    if (!this._guideParent || this._answerSubmitted || this.data.transcribing || this.data.extracting) return;
+    const record = this.flush(true); if (!record) return;
+    if (record.originalTranscript === null) { this.setData({ error: '请先把原声转成文字并核对，再作为回答。' }); return; }
+    try { getRepository().appendGuidedAnswer(this._guideParent, record.currentText, this._guideVersion, record.id); this._answerSubmitted = true; wx.navigateBack(); }
+    catch (e) { this.setData({ error: e.message }); }
   },
   cleanupVoice() {
     if (this._recorder) this._recorder.stop(this._id, true);

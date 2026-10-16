@@ -9,7 +9,7 @@ function editorDefinition(sourceType) {
     initialize() {
       try {
         const s = guard(); if (!s) return;
-        const record = this._query && this._query.id ? s.records.find(r => r.id === this._query.id) : getRepository().createRecord(sourceType);
+        const record = this._query && this._query.id ? s.records.find(r => r.id === this._query.id) : getRepository().createRecord(sourceType, sourceType === 'voice' && this._query ? this._query.guide : null);
         if (!record) throw new Error('记录不存在，请返回我的记录');
         this._id = record.id; this._dirty = false;
         this.setData({ person: s.person, record, title: record.title, text: record.currentText, count: record.currentText.length, remaining: 10000 - record.currentText.length, saveState: record.status === 'draft' ? '草稿已保存' : '已保存到本机', error: '' });

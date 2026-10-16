@@ -15,7 +15,7 @@ Page({
       this.setData({ person: s.person, record: recordView(record), batches, nodes: s.events.filter(e => e.recordId === record.id), error: '' });
     } catch (e) { this.setData({ error: e.message }); }
   },
-  edit() { openRecord(this._id, this.data.record.sourceType); },
+  edit() { if (this.data.record.guidance) wx.navigateTo({ url: '/pages/guided/index?id=' + this._id }); else openRecord(this._id, this.data.record.sourceType); },
   batch(e) { wx.navigateTo({ url: '/pages/confirm/index?id=' + e.currentTarget.dataset.id }); },
   node(e) { wx.navigateTo({ url: '/pages/event-detail/index?id=' + e.currentTarget.dataset.id }); },
   async play() { if (this.data.playing) { this._player.stop(); return; } try { await this._player.play(this.data.record.audioPath); } catch (e) { this.setData({ error: e.message }); } },

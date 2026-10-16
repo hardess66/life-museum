@@ -3,6 +3,7 @@ const multer = require('multer');
 const { ExtractInput, validateOutput } = require('./schema');
 const { AppError, normalizeError } = require('./errors');
 const { createAdapter } = require('./adapters/qwen');
+const { GuideInput, validateGuideReply } = require('./guide');
 const MIME = { '.mp3': ['audio/mpeg', 'audio/mp3'], '.wav': ['audio/wav', 'audio/x-wav', 'audio/wave'], '.webm': ['audio/webm'] };
 function validAudio(file) {
   const ext = require('node:path').extname(file.originalname).toLowerCase();
@@ -39,6 +40,10 @@ function createApp(adapter = createAdapter()) {
       const normalized = validateOutput({ events }, input.text);
       res.json({ ok: true, data: { events: normalized.events, inputVersion: input.inputVersion }, error: null });
     } catch (e) { next(e); }
+  });
+  app.post('/api/guide', async (req, res, next) => {
+    try { const input = GuideInput.parse(req.body); const reply = validateGuideReply(await adapter.guide(input)); res.json({ ok: true, data: { ...reply, guidanceVersion: input.guidanceVersion }, error: null }); }
+    catch (e) { next(e); }
   });
   app.use((req, res, next) => next(new AppError('NOT_FOUND', '接口不存在', 404)));
   app.use((err, req, res, next) => {

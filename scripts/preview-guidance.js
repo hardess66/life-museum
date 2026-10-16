@@ -1,0 +1,43 @@
+// 独立模拟器中的虚构资料和协议替身；不连接云端、不调用真实 AI、不请求麦克风。
+const fs = require('node:fs'), path = require('node:path'), assert = require('node:assert/strict');
+const root = path.resolve(__dirname, '..'), output = path.join(root, '.checks'), project = path.join(output, 'guidance-preview');
+function prepare() {
+  fs.mkdirSync(project, { recursive: true }); fs.cpSync(path.join(root, 'miniprogram'), path.join(project, 'miniprogram'), { recursive: true });
+  const config = JSON.parse(fs.readFileSync(path.join(root, 'project.config.json'), 'utf8')); config.projectname = 'life-guidance-isolated-preview'; delete config.cloudfunctionRoot;
+  fs.writeFileSync(path.join(project, 'project.config.json'), JSON.stringify(config, null, 2));
+  fs.writeFileSync(path.join(project, 'miniprogram/app.js'), `const { createRepository, setRepositoryFactory } = require('./services/repository');
+const { emptyTime } = require('./utils/events');
+const api = require('./services/apiClient');
+App({ globalData: {}, onLaunch() {
+  let state; const repo = createRepository({ getStorageSync: () => state || '', setStorageSync: (key, value) => { state = value; } });
+  repo.savePerson({ name: '示例人物', birthYear: 1958, bio: '界面验证使用的虚构资料' }); setRepositoryFactory(() => repo); this.globalData.previewRepo = repo;
+  const r = repo.createRecord('text'), saved = repo.saveRecord(r.id, { currentText: '和好友在校园湖边散步。' }, true);
+  const b = repo.storeBatch(r.id, saved.inputVersion, saved.currentText, [{ title: '校园湖边的一次散步', summary: saved.currentText, type: '友情', location: '校园湖边', people: ['好友'], time: emptyTime(), evidenceQuote: saved.currentText, issues: [] }]); repo.confirmBatch(b.id, false);
+  repo.createGuidedRecord('school');
+  api.extract = input => Object.assign(Promise.resolve({ inputVersion: input.inputVersion, events: [{ title: '记忆里的张老师', summary: input.text, type: '求学', location: null, people: [], time: emptyTime(), evidenceQuote: input.text, issues: ['界面测试替身，请勿作为真实 AI 效果评估。'] }] }), { abort() {} });
+  api.guide = input => Object.assign(Promise.resolve({ guidanceVersion: input.guidanceVersion, question: '张老师上课时，有没有一个让你一直记得的举动？' }), { abort() {} });
+} });\n`);
+  console.log('已准备隔离预览项目：' + project);
+}
+async function verify() {
+  const automator = require('../server/node_modules/miniprogram-automator');
+  const mini = await automator.connect({ wsEndpoint: process.env.WECHAT_GUIDANCE_URL || 'ws://127.0.0.1:9430' });
+  const errors = []; mini.on('exception', value => errors.push(value));
+  let stage = '首页';
+  try {
+    await mini.reLaunch('/pages/life/index'); let page = await mini.currentPage(); await page.waitFor(250);
+    assert.equal((await page.data()).person.name, '示例人物'); assert.ok(await page.$('.invitation')); await mini.screenshot({ path: path.join(output, 'guidance-home.png') });
+    const resumeId = (await page.data()).resume.id;
+    await mini.evaluate(() => { const repo = getApp().globalData.previewRepo, record = repo.read().records.find(r => r.guidance); repo.setGuidedSmart(record.id, true); });
+    stage = '打开聊天'; await mini.navigateTo('/pages/guided/index?id=' + resumeId); page = await mini.currentPage(); await page.waitFor(200); assert.equal(page.path, 'pages/guided/index');
+    stage = '输入回答'; await (await page.$('textarea')).input('张老师教我们数学，他总会耐心地把题目讲第二遍。');
+    stage = '发送回答'; await (await page.$('.send-button')).tap(); await page.waitFor(async () => !(await page.data()).asking && (await page.data()).messages.length === 3);
+    const data = await page.data(); assert.equal(data.messages.length, 3); assert.match(data.messages[2].content, /张老师/); assert.equal(data.record.currentText.includes('举动'), false); await mini.screenshot({ path: path.join(output, 'guidance-chat.png') });
+    stage = '整理草稿'; await (await page.$('.organize-button')).tap(); await page.waitFor(async () => !!(await page.data()).preview); assert.equal((await page.data()).preview.count, 1); await mini.screenshot({ path: path.join(output, 'guidance-story-preview.png') });
+    stage = '打开核对页'; await mini.navigateTo('/pages/confirm/index?id=' + (await page.data()).preview.id); page = await mini.currentPage(); assert.equal(page.path, 'pages/confirm/index'); await page.waitFor('.candidate'); assert.equal((await page.data()).candidates.length, 1);
+    await mini.reLaunch('/pages/life/index'); page = await mini.currentPage(); assert.ok((await page.data()).resume); assert.equal((await page.data()).count, 1);
+    assert.equal(errors.length, 0); fs.writeFileSync(path.join(output, 'guidance-ui-result.json'), JSON.stringify({ passed: true, runtimeExceptions: errors, realAI: false, realCloud: false, realMicrophone: false, screenshots: ['guidance-home.png', 'guidance-chat.png', 'guidance-story-preview.png'] }, null, 2));
+    console.log('独立模拟器验证通过：入口、智能追问替身、故事草稿、核对页及续聊；没有连接真实云端或调用真实 AI。');
+  } catch (error) { error.message = stage + ': ' + error.message; throw error; } finally { mini.disconnect(); }
+}
+if (process.argv.includes('--prepare')) prepare(); else verify().catch(error => { console.error(error.stack); process.exitCode = 1; });
