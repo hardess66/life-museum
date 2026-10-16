@@ -2,15 +2,16 @@
   <view wx:if="{{error}}" class="error">{{error}}<button hover-class="pressed" hover-start-time="0" hover-stay-time="80" bindtap="reload">重试读取</button></view>
   <block wx:if="{{person}}">
     <view class="home-header row between"><button hover-class="pressed" hover-start-time="0" hover-stay-time="80" class="member-button" bindtap="family" aria-label="切换记录人物"><text>{{person.name}}</text><text class="member-chevron">⌄</text></button><button hover-class="pressed" hover-start-time="0" hover-stay-time="80" class="history-button" bindtap="records">我的记录</button></view>
-    <view class="home-context"><text>已珍藏 {{count}} 段记忆</text><text bindtap="sync">{{syncLabel}} ›</text></view>
+    <view class="home-context"><text>已珍藏 {{count}} 段记忆</text><button hover-class="pressed" hover-start-time="0" hover-stay-time="80" bindtap="sync">{{syncLabel}} ›</button></view>
     <view class="invitation">
-      <view class="invitation-title">今天，想聊些什么？</view><view class="invitation-copy">从一件小事开始，留下一段记忆。</view>
+      <view class="invitation-title">今天，想聊些什么？</view><view class="invitation-copy">说一句、录一段，都可以慢慢来。</view>
+      <view wx:if="{{resume}}" class="resume-context"><view class="resume-label">{{resume.topic}} · {{resume.draft ? '还有一句没说完' : '上次说到'}}</view><view class="resume-snippet">{{resume.snippet}}</view></view>
+      <button hover-class="pressed" hover-start-time="0" hover-stay-time="80" class="begin-chat" bindtap="begin"><text>{{resume ? '继续上次讲述' : '开始聊聊'}}</text><text class="start-arrow">→</text></button>
+      <view class="topic-heading">{{resume ? '开始新的讲述' : '也可以从这些话题开始'}}</view>
       <view class="topic-list"><button hover-class="pressed" hover-start-time="0" hover-stay-time="80" wx:for="{{topics}}" wx:key="id" class="topic-button" data-topic="{{item.id}}" bindtap="chat">{{item.label}}</button></view>
-      <button hover-class="pressed" hover-start-time="0" hover-stay-time="80" class="begin-chat" bindtap="chat"><text>从一句话开始……</text><view class="start-arrow">↑</view></button>
       <view class="direct-entry"><button hover-class="pressed" hover-start-time="0" hover-stay-time="80" bindtap="write">自己写一段</button><text>·</text><button hover-class="pressed" hover-start-time="0" hover-stay-time="80" bindtap="speak">直接录音</button></view>
     </view>
-    <button hover-class="pressed" hover-start-time="0" hover-stay-time="80" wx:if="{{resume}}" class="resume-chat" bindtap="continueChat"><view><view class="resume-label">继续上次</view><view class="resume-title">{{resume.title}}</view></view><text>›</text></button>
-    <view class="row between memory-section"><view class="subheading">留下的记忆</view><text class="link" bindtap="records">全部 ›</text></view>
+    <view class="row between memory-section"><view class="subheading">留下的记忆</view><button hover-class="pressed" hover-start-time="0" hover-stay-time="80" class="all-records" bindtap="records">全部 ›</button></view>
     <view wx:if="{{!count}}" class="empty"><view class="muted">聊过的故事，核对后会留在这里。</view></view>
     <view class="timeline"><view wx:for="{{dated}}" wx:key="id" class="card" data-id="{{item.id}}" bindtap="detail"><view class="row between"><text class="time">{{item.timeLabel}}</text><text class="pill">{{item.type}}</text></view><view class="item-title">{{item.title}}</view><view class="summary">{{item.summary}}</view><text wx:if="{{item.isExample}}" class="pill example">示例</text></view></view>
     <view wx:if="{{undated.length}}" class="undated-label">时间待补充</view><view wx:for="{{undated}}" wx:key="id" class="card undated-memory" data-id="{{item.id}}" bindtap="detail"><view class="item-title">{{item.title}}</view><view class="summary">{{item.summary}}</view><text wx:if="{{item.isExample}}" class="pill example">示例</text></view>

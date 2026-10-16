@@ -8,7 +8,7 @@ function prepare() {
   fs.writeFileSync(path.join(project, 'miniprogram/app.js'), `const { createRepository, setRepositoryFactory } = require('./services/repository');
 const { emptyTime } = require('./utils/events');
 const api = require('./services/apiClient');
-App({ globalData: {}, onLaunch() {
+App({ globalData: {}, onLaunch() { this.resetPreview(); }, resetPreview() {
   let state; const repo = createRepository({ getStorageSync: () => state || '', setStorageSync: (key, value) => { state = value; } });
   repo.savePerson({ name: '示例人物', birthYear: 1958, bio: '界面验证使用的虚构资料' }); setRepositoryFactory(() => repo); this.globalData.previewRepo = repo;
   const r = repo.createRecord('text'), saved = repo.saveRecord(r.id, { currentText: '和好友在校园湖边散步。' }, true);
@@ -25,12 +25,15 @@ async function verify() {
   const errors = []; mini.on('exception', value => errors.push(value));
   const transportWarnings = [];
   let stage = '首页';
+  fs.writeFileSync(path.join(output, 'guidance-ui-result.json'), JSON.stringify({ passed: false, status: 'running' }));
   try {
+    await mini.evaluate(() => { if (!getApp().globalData.previewRepo) throw new Error('只能在隔离预览项目运行'); getApp().resetPreview(); return true; });
     await mini.reLaunch('/pages/life/index'); let page = await mini.currentPage(); await page.waitFor(250);
     assert.equal((await page.data()).person.name, '示例人物'); assert.ok(await page.$('.invitation')); await mini.screenshot({ path: path.join(output, 'guidance-home.png') });
-    const resumeId = (await page.data()).resume.id;
-    await mini.evaluate(() => { const repo = getApp().globalData.previewRepo, record = repo.read().records.find(r => r.guidance); repo.setGuidedSmart(record.id, true); });
-    stage = '打开聊天'; await mini.navigateTo('/pages/guided/index?id=' + resumeId); page = await mini.currentPage(); await page.waitFor(200); assert.equal(page.path, 'pages/guided/index');
+    assert.equal((await page.data()).resume, null, '空对话不应显示续聊');
+    stage = '点击开始聊聊'; await (await page.$('.begin-chat')).tap(); await page.waitFor(3200); page = await mini.currentPage(); assert.equal(page.path, 'pages/guided/index'); stage = '聊天输入区'; await page.waitFor('textarea');
+    const resumeId = (await page.data()).record.id;
+    await mini.evaluate(() => { const repo = getApp().globalData.previewRepo, record = getCurrentPages().slice(-1)[0].data.record; repo.setGuidedSmart(record.id, true); getCurrentPages().slice(-1)[0].reload(); });
     stage = '输入回答'; await (await page.$('textarea')).input('张老师教我们数学，他总会耐心地把题目讲第二遍。');
     stage = '发送回答';
     try { await (await page.$('.send-button')).tap(); }
@@ -43,11 +46,13 @@ async function verify() {
     const composer = await page.$('.composer'), shell = await page.$('.guided-page');
     assert.ok((await composer.offset()).top + Number((await composer.size()).height) <= (await shell.offset()).top + Number((await shell.size()).height) + 2, '键盘跟随时输入区超出视区');
     await mini.evaluate(() => { getCurrentPages().slice(-1)[0].keyboardChanged({ detail: { height: 0 } }); return true; }); await page.waitFor(350); assert.equal((await page.data()).viewportHeight, fullHeight);
-    stage = '整理草稿'; await (await page.$('.organize-button')).tap(); await page.waitFor(async () => !!(await page.data()).preview); assert.equal((await page.data()).preview.count, 1); await mini.screenshot({ path: path.join(output, 'guidance-story-preview.png') });
+    stage = '连同最后一句整理'; await (await page.$('textarea')).input('我们常坐在校园的大树下听他讲题。'); assert.equal((await page.data()).hasDraft, true); await mini.screenshot({ path: path.join(output, 'guidance-final-input.png') });
+    await (await page.$('.organize-button')).tap(); await page.waitFor(async () => !!(await page.data()).preview); assert.equal((await page.data()).preview.count, 1); assert.match((await page.data()).record.currentText, /大树下/); assert.equal((await page.data()).draft, ''); await mini.screenshot({ path: path.join(output, 'guidance-story-preview.png') });
     stage = '打开核对页'; await mini.navigateTo('/pages/confirm/index?id=' + (await page.data()).preview.id); page = await mini.currentPage(); assert.equal(page.path, 'pages/confirm/index'); await page.waitFor('.candidate'); assert.equal((await page.data()).candidates.length, 1);
-    await mini.reLaunch('/pages/life/index'); page = await mini.currentPage(); assert.ok((await page.data()).resume); assert.equal((await page.data()).count, 1);
-    assert.equal(errors.length, 0); fs.writeFileSync(path.join(output, 'guidance-ui-result.json'), JSON.stringify({ passed: true, runtimeExceptions: errors, transportWarnings, simulatedKeyboard: true, realAI: false, realCloud: false, realMicrophone: false, screenshots: ['guidance-home.png', 'guidance-chat.png', 'guidance-story-preview.png'] }, null, 2));
+    await mini.reLaunch('/pages/life/index'); page = await mini.currentPage(); assert.equal((await page.data()).resume.id, resumeId); assert.match((await page.data()).resume.snippet, /大树下/); assert.equal((await page.data()).count, 1); await mini.screenshot({ path: path.join(output, 'guidance-home-resume.png') });
+    stage = '继续已有草稿'; await (await page.$('.begin-chat')).tap(); await page.waitFor(3200); page = await mini.currentPage(); assert.equal((await page.data()).record.id, resumeId); assert.ok((await page.data()).preview); await (await page.$('.organize-button')).tap(); await page.waitFor(3200); page = await mini.currentPage(); assert.equal(page.path, 'pages/confirm/index');
+    assert.equal(errors.length, 0); fs.writeFileSync(path.join(output, 'guidance-ui-result.json'), JSON.stringify({ passed: true, runtimeExceptions: errors, transportWarnings, simulatedKeyboard: true, finalInputIncluded: true, resumedExistingPreview: true, realAI: false, realCloud: false, realMicrophone: false, screenshots: ['guidance-home.png', 'guidance-home-resume.png', 'guidance-chat.png', 'guidance-final-input.png', 'guidance-story-preview.png'] }, null, 2));
     console.log('独立模拟器验证通过：入口、智能追问替身、故事草稿、核对页及续聊；没有连接真实云端或调用真实 AI。');
-  } catch (error) { error.message = stage + ': ' + error.message; throw error; } finally { mini.disconnect(); }
+  } catch (error) { fs.writeFileSync(path.join(output, 'guidance-ui-result.json'), JSON.stringify({ passed: false, stage, error: error.message, runtimeExceptions: errors, transportWarnings }, null, 2)); error.message = stage + ': ' + error.message; throw error; } finally { mini.disconnect(); }
 }
 if (process.argv.includes('--prepare')) prepare(); else verify().catch(error => { console.error(error.stack); process.exitCode = 1; });

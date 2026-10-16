@@ -11,6 +11,9 @@ function nextQuestion(record) {
   const topic = topicFor(record.guidance.topic), asked = record.guidance.messages.filter(m => m.role === 'assistant').map(m => m.content);
   return topic.questions.find(q => !asked.includes(q)) || ['还有哪些细节，是刚才没来得及讲的？', '你希望以后读到这段故事的人，记住什么？'].find(q => !asked.includes(q)) || '';
 }
-function latestGuided(records) { return records.filter(r => r.guidance && r.status !== 'organized').sort((a, b) => b.updatedAt - a.updatedAt)[0] || null; }
+function latestGuided(records) {
+  return records.filter(r => r.guidance && (r.guidance.draft.trim() || (r.status !== 'organized' && r.currentText.trim())))
+    .sort((a, b) => b.updatedAt - a.updatedAt)[0] || null;
+}
 function isPauseRequest(text) { return /^(先不聊了|先不说了|先讲到这(?:里)?|今天(?:就|先)?聊到这(?:里)?|今天(?:就|先)?讲到这(?:里)?|先存下来|先保存)[。！!\s]*$/.test(text.trim()); }
 module.exports = { TOPICS, MAX_MESSAGES, topicFor, userText, nextQuestion, latestGuided, isPauseRequest };
