@@ -94,3 +94,18 @@ test('明确暂停不会成为故事事实，未同意智能追问不会调用 A
   wx.showModal = options => options.success({ confirm: false }); await p.toggleSmart(); assert.equal(p.data.smart, false);
   p.editDraft({ detail: { value: '先不聊了' } }); await p.send(); assert.equal(p.data.draft, ''); assert.equal(repo.read().records[0].currentText, ''); assert.equal(repo.read().records[0].guidance.messages.length, 1); assert.equal(calls, 0); assert.match(p.data.notice, /先讲到这里/); p.cleanup();
 });
+test('阅读旧消息时新追问不抢滚动位置，键盘收起后恢复视区', async t => {
+  const { repo, make } = pageSetup(t), p = make(); p.editDraft({ detail: { value: '想起了学校的操场。' } }); await p.send();
+  p._windowHeight = 700; p._windowWidth = 390; p._scrollViewport = 300;
+  p.onResize({ size: { windowWidth: 390, windowHeight: 440 } }); assert.equal(p._windowHeight, 700);
+  p.keyboardChanged({ detail: { height: 260 } }); assert.equal(p.data.viewportHeight, 440);
+  p._autoScrollUntil = 0; p.scrollChanged({ detail: { scrollHeight: 1000, scrollTop: 100 } }); assert.equal(p.data.showJump, true); const anchor = p.data.scrollTarget;
+  const r = repo.read().records[0]; repo.appendGuidedQuestion(r.id, '操场上发生过什么事？', r.guidance.version, 'basic'); p.reload(); assert.equal(p.data.scrollTarget, anchor); assert.equal(p.data.showJump, true);
+  p.scrollLatest(); assert.equal(p.data.showJump, false); assert.equal(p.data.scrollTarget, 'message-' + p.data.messages[p.data.messages.length - 1].id);
+  p.keyboardChanged({ detail: { height: 0 } }); assert.equal(p.data.viewportHeight, 700); p.cleanup();
+});
+test('新开讲述前保留未发送的回答，更多菜单不改变 AI 授权', t => {
+  const { repo, make } = pageSetup(t), p = make(); let route, items;
+  wx.showActionSheet = options => { items = options.itemList; options.success({ tapIndex: 1 }); }; wx.redirectTo = options => { route = options.url; };
+  p.editDraft({ detail: { value: '还没说完的记忆' } }); p.newConversation(); assert.match(route, /topic=school/); assert.equal(repo.read().records[0].guidance.draft, '还没说完的记忆'); assert.equal(repo.read().records[0].guidance.smart, false); assert.equal(items.length, 4); p.cleanup();
+});

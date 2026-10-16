@@ -1,31 +1,18 @@
-<view class="page guided-page">
-  <view class="conversation-header">
-    <view class="row between"><view><view class="eyebrow">慢慢讲 · 慢慢记</view><view class="conversation-title">{{topicLabel || '一段记忆'}}</view></view><view class="assistant-mark">记</view></view>
-    <view wx:if="{{person}}" class="conversation-context">正在为 <text>{{person.name}}</text> 留下故事 · {{saveState}}</view>
-  </view>
-  <scroll-view class="conversation-scroll" scroll-y scroll-into-view="{{scrollTarget}}" scroll-with-animation>
+<view class="page guided-page {{keyboardOpen ? 'keyboard-open' : ''}}" style="{{viewportHeight ? 'height:' + viewportHeight + 'px;' : ''}}">
+  <view class="conversation-header row between"><view class="header-context"><view class="conversation-title">{{person ? person.name + '的故事' : '一段记忆'}}</view><view class="conversation-context">{{topicLabel}} · {{saveState}}</view></view><view class="header-actions row"><button hover-class="pressed" hover-start-time="0" hover-stay-time="80" class="header-button new-conversation" bindtap="newConversation" disabled="{{asking || extracting}}" aria-label="开始一段新的讲述"><view class="new-icon"></view></button><button hover-class="pressed" hover-start-time="0" hover-stay-time="80" class="header-button more-button" bindtap="more" disabled="{{asking || extracting}}" aria-label="更多记录操作">•••</button></view></view>
+  <view class="conversation-area"><scroll-view class="conversation-scroll" scroll-y scroll-into-view="{{scrollTarget}}" scroll-with-animation bindscroll="scrollChanged" bindtouchstart="touchConversation">
     <view class="conversation-content">
-      <view class="conversation-intro">不用记得很完整，从你最想说的那一句开始。</view>
-      <view wx:for="{{messages}}" wx:key="id" id="message-{{item.id}}" class="message message-{{item.role}}">
-        <view class="message-label">{{item.role === 'user' ? '你的讲述' : (item.kind === 'ai' ? '记忆助手 · 智能追问' : '记忆助手 · 基础引导')}}</view>
-        <view class="message-bubble pre">{{item.content}}</view>
-        <button wx:if="{{item.sourceRecordId}}" class="source-button" data-id="{{item.sourceRecordId}}" bindtap="source">回听这段原声 ›</button>
-      </view>
-      <view wx:if="{{asking}}" class="thinking">正在读你的讲述，想一想下一句……</view>
-      <view wx:if="{{notice}}" class="conversation-notice">{{notice}}</view>
-      <view wx:if="{{error}}" class="error">{{error}}<button wx:if="{{!record}}" bindtap="retryInit">重试打开</button></view>
-      <view wx:if="{{preview}}" id="story-preview" class="story-preview">
-        <view class="eyebrow">这段讲述，已有故事草稿</view><view class="item-title">{{preview.title}}</view><view class="preview-summary">{{preview.summary}}</view>
-        <button class="primary" bindtap="review">核对 {{preview.count}} 段记忆并入馆</button>
-      </view>
-      <button wx:if="{{canManualOrganize}}" class="secondary" bindtap="manualOrganize">自己整理这段记忆</button>
-      <view class="conversation-bottom"></view>
+      <view wx:if="{{!answerCount}}" class="conversation-intro">记不清也没关系，先聊你记得的部分。</view>
+      <view wx:for="{{messages}}" wx:key="id" id="message-{{item.id}}" class="message message-{{item.role}} {{item.enter ? 'message-enter' : ''}}" aria-label="{{item.role === 'user' ? '你的讲述' : '助手回复'}}"><view class="message-bubble pre">{{item.content}}</view><button hover-class="pressed" hover-start-time="0" hover-stay-time="80" wx:if="{{item.sourceRecordId}}" class="source-button" data-id="{{item.sourceRecordId}}" bindtap="source">回听原声 ›</button><view wx:if="{{item.role === 'assistant' && index === messages.length - 1 && !asking}}" class="question-tools"><button hover-class="pressed" hover-start-time="0" hover-stay-time="80" class="tool-button" bindtap="ask" disabled="{{extracting}}"><text>↻</text> 换个问题</button></view></view>
+      <view wx:if="{{asking}}" class="thinking">正在想下一句……</view><view wx:if="{{notice}}" class="conversation-notice">{{notice}}</view>
+      <view wx:if="{{error}}" class="error">{{error}}<button hover-class="pressed" hover-start-time="0" hover-stay-time="80" wx:if="{{!record}}" bindtap="retryInit">重试打开</button></view>
+      <view wx:if="{{preview}}" id="story-preview" class="story-preview"><view class="preview-label">故事草稿 · 待核对</view><view class="item-title">{{preview.title}}</view><view class="preview-summary">{{preview.summary}}</view><button hover-class="pressed" hover-start-time="0" hover-stay-time="80" class="primary" bindtap="review">核对 {{preview.count}} 段记忆并入馆</button></view>
+      <button hover-class="pressed" hover-start-time="0" hover-stay-time="80" wx:if="{{canManualOrganize}}" class="secondary" bindtap="manualOrganize">自己整理这段记忆</button><view class="conversation-bottom"></view>
     </view>
-  </scroll-view>
+  </scroll-view><button hover-class="pressed" hover-start-time="0" hover-stay-time="80" wx:if="{{showJump}}" class="jump-latest" bindtap="scrollLatest">回到最新 ↓</button></view>
   <view wx:if="{{record}}" class="composer">
-    <view class="row between composer-tools"><button class="tool-button" bindtap="ask" disabled="{{asking || extracting}}">换个问题</button><button class="tool-button smart-toggle {{smart ? 'enabled' : ''}}" bindtap="toggleSmart" disabled="{{asking || extracting}}">智能追问 {{smart ? '已开启' : '未开启'}}</button></view>
-    <view class="composer-input"><textarea value="{{draft}}" bindinput="editDraft" maxlength="{{remaining}}" auto-height cursor-spacing="24" show-confirm-bar="{{false}}" placeholder="写下你记得的部分……" /><button class="send-button" bindtap="send" loading="{{asking}}" disabled="{{asking || extracting || !draft}}">发送</button></view>
-    <view class="row composer-actions"><button class="voice-button" bindtap="voice" disabled="{{asking || extracting}}">用语音回答</button><button class="save-button" bindtap="save">先存下来</button><button class="organize-button" bindtap="organize" loading="{{extracting}}" disabled="{{asking || extracting || !answerCount}}">{{extracting ? '整理中' : '整理成故事'}}</button></view>
-    <view class="composer-note">{{smart ? '已发送对话将用于千问追问' : '基础引导无需 AI'}} · 核对后才入馆</view>
+    <view class="composer-input"><textarea value="{{draft}}" bindinput="editDraft" maxlength="{{remaining}}" auto-height adjust-position="{{!viewportHeight}}" hold-keyboard confirm-type="send" bindconfirm="send" bindkeyboardheightchange="keyboardChanged" bindlinechange="inputLinesChanged" cursor-spacing="16" show-confirm-bar="{{false}}" placeholder="说说你记得的事……" /><view class="row between input-tools"><button hover-class="pressed" hover-start-time="0" hover-stay-time="80" class="voice-button" bindtap="voice" disabled="{{asking || extracting}}" aria-label="用语音回答"><view class="mic-icon"><view></view></view><text>语音</text></button><button hover-class="pressed" hover-start-time="0" hover-stay-time="80" class="send-button" bindtap="send" loading="{{asking}}" disabled="{{asking || extracting || !draft}}" aria-label="发送回答"><text wx:if="{{!asking}}">↑</text></button></view></view>
+    <view class="row between composer-actions"><button hover-class="pressed" hover-start-time="0" hover-stay-time="80" class="smart-toggle {{smart ? 'enabled' : ''}}" bindtap="toggleSmart" disabled="{{asking || extracting}}">{{smart ? '智能追问 已开启' : '开启智能追问'}} <text>⌄</text></button><button hover-class="pressed" hover-start-time="0" hover-stay-time="80" wx:if="{{answerCount}}" class="organize-button" bindtap="organize" loading="{{extracting}}" disabled="{{asking || extracting}}">{{extracting ? '整理中' : '整理成故事'}}</button></view>
+    <view class="composer-note">{{saveState}} · 核对后才入馆</view>
   </view>
 </view>

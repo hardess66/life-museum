@@ -1,14 +1,15 @@
 const { getRepository } = require('../../services/repository');
 const { editorDefinition } = require('../../services/storyEditor');
 const { guard, modal } = require('../../utils/page');
-const { topicFor, nextQuestion, isPauseRequest } = require('../../services/guidance');
+const { TOPICS, topicFor, nextQuestion, isPauseRequest } = require('../../services/guidance');
 const api = require('../../services/apiClient');
 const base = editorDefinition('text');
 const unsaved = new Map();
 Page(Object.assign({}, base, {
-  data: Object.assign({}, base.data, { draft: '', messages: [], topicLabel: '', smart: false, asking: false, notice: '', preview: null, scrollTarget: '', answerCount: 0 }),
+  data: Object.assign({}, base.data, { draft: '', messages: [], topicLabel: '', smart: false, asking: false, notice: '', preview: null, scrollTarget: '', answerCount: 0, viewportHeight: 0, keyboardOpen: false, showJump: false }),
   onLoad(query) {
     this._active = true; this._epoch = 0; this._query = query || {};
+    this._followTail = true;
     this.initialize();
   },
   initialize() {
@@ -26,8 +27,55 @@ Page(Object.assign({}, base, {
   assertContext() {
     if (!this._repo || getRepository() !== this._repo || this._repo.read().person.id !== this._personId) throw new Error('当前人物或账号已变化，请返回首页重新打开');
   },
+  onReady() { this._ready = true; this.refreshViewport(); },
+  afterLayout(callback) { if (wx.nextTick) wx.nextTick(callback); else callback(); },
+  refreshViewport() {
+    if (!this._active || this.data.keyboardOpen) return;
+    let info;
+    try { info = wx.getWindowInfo ? wx.getWindowInfo() : wx.getSystemInfoSync && wx.getSystemInfoSync(); if (info) this._windowWidth = info.windowWidth; } catch (e) {}
+    if (!wx.createSelectorQuery) { if (info && info.windowHeight > 0) { this._windowHeight = info.windowHeight; this.setData({ viewportHeight: info.windowHeight }); } return; }
+    this.setData({ viewportHeight: 0 });
+    this.afterLayout(() => {
+      if (!this._active) return;
+      wx.createSelectorQuery().in(this).select('.guided-page').boundingClientRect(rect => {
+        if (!rect || !rect.height || !this._active || this.data.keyboardOpen) return;
+        this._windowHeight = rect.height; this.setData({ viewportHeight: rect.height }); this.afterLayout(() => this.measureScroll());
+      }).exec();
+    });
+  },
+  measureScroll() {
+    if (!wx.createSelectorQuery || !this._active) return;
+    wx.createSelectorQuery().in(this).select('.conversation-scroll').boundingClientRect(rect => { if (rect && this._active) this._scrollViewport = rect.height; }).exec();
+  },
+  keyboardChanged(event) {
+    if (!this._windowHeight || !this._active) return;
+    const height = Math.max(0, Number(event.detail && event.detail.height) || 0);
+    this.setData({ viewportHeight: Math.max(180, this._windowHeight - height), keyboardOpen: height > 0 });
+    clearTimeout(this._viewportTimer);
+    if (!height) this._viewportTimer = setTimeout(() => this.refreshViewport(), 300);
+    this.afterLayout(() => { this.measureScroll(); if (this._followTail) this.scrollLatest(); });
+  },
+  onResize(event) {
+    if (!this._active || this.data.keyboardOpen || !event.size || !event.size.windowWidth || event.size.windowWidth === this._windowWidth) return;
+    this._windowWidth = event.size.windowWidth; this.refreshViewport();
+  },
+  inputLinesChanged() { this.afterLayout(() => { this.measureScroll(); if (this._followTail) this.scrollLatest(); }); },
+  scrollChanged(event) {
+    if (!this._scrollViewport || Date.now() < (this._autoScrollUntil || 0)) return;
+    const detail = event.detail || {};
+    this._followTail = detail.scrollHeight - detail.scrollTop - this._scrollViewport < 64;
+    if (this.data.showJump === this._followTail) this.setData({ showJump: !this._followTail });
+  },
+  touchConversation() { this._autoScrollUntil = 0; },
+  scrollLatest() {
+    if (!this._active) return;
+    this._followTail = true; this._autoScrollUntil = Date.now() + 350;
+    const last = this.data.messages[this.data.messages.length - 1], target = this.data.preview ? 'story-preview' : last ? 'message-' + last.id : '';
+    this.setData({ scrollTarget: '', showJump: false }); this.afterLayout(() => { if (this._active) this.setData({ scrollTarget: target }); });
+  },
   onShow() {
     this._active = true;
+    if (this._ready) this.refreshViewport();
     if (!this._id) return;
     try {
       this.assertContext(); this.reload();
@@ -39,13 +87,17 @@ Page(Object.assign({}, base, {
     const state = this._repo.read(), record = state.records.find(r => r.id === this._id);
     if (!record || !record.guidance) throw new Error('这段讲述暂不可用，请返回首页重试');
     const messages = record.guidance.messages;
+    const previousIds = this._seenMessageIds;
+    const viewMessages = messages.map(message => Object.assign({}, message, { enter: !!previousIds && !previousIds.has(message.id) }));
+    this._seenMessageIds = new Set(messages.map(message => message.id));
     const batch = state.batches.filter(b => b.recordId === record.id && b.inputVersion === record.inputVersion && b.inputTextSnapshot === record.currentText && !b.confirmedAt).pop();
     this.setData({ record, text: record.currentText, title: record.title, count: record.currentText.length,
       remaining: Math.max(0, 10000 - record.currentText.length - (record.currentText ? 2 : 0)),
-      messages, smart: record.guidance.smart, topicLabel: topicFor(record.guidance.topic).label,
+      messages: viewMessages, smart: record.guidance.smart, topicLabel: topicFor(record.guidance.topic).label,
       answerCount: messages.filter(m => m.role === 'user').length,
       preview: batch ? { id: batch.id, count: batch.candidates.length, title: batch.candidates[0] && batch.candidates[0].title || '这段记忆还可以补充', summary: batch.candidates[0] && batch.candidates[0].summary || '可以核对或手动补充故事。' } : null,
-      scrollTarget: messages.length ? 'message-' + messages[messages.length - 1].id : '', saveState: this._draftDirty ? '回答尚未保存' : '已保存到本机' });
+      saveState: this._draftDirty ? '回答尚未保存' : '已保存到本机' });
+    if (this._followTail !== false) { this._autoScrollUntil = Date.now() + 250; this.setData({ scrollTarget: messages.length ? 'message-' + messages[messages.length - 1].id : '', showJump: false }); }
   },
   editDraft(e) {
     this.setData({ draft: e.detail.value, saveState: '回答尚未保存' }); this._draftDirty = true;
@@ -78,6 +130,7 @@ Page(Object.assign({}, base, {
       if (isPauseRequest(this.data.draft)) {
         this._repo.saveGuidedDraft(this._id, ''); this.setData({ draft: '', error: '', notice: '好的，先讲到这里。已经保存到本机，随时可以回来继续。' }); this.reload(); return;
       }
+      this._followTail = true;
       this._repo.appendGuidedAnswer(this._id, this.data.draft, record.guidance.version);
       this.setData({ draft: '', error: '', notice: '', canManualOrganize: false }); this.reload(); await this.ask();
     } catch (e) { this.setData({ error: e.message }); }
@@ -127,6 +180,22 @@ Page(Object.assign({}, base, {
     catch (e) { this.setData({ error: e.message }); }
   },
   save() { if (this.flush(false)) wx.showToast({ title: '讲述已保存', icon: 'success' }); },
+  more() {
+    if (this.data.asking || this.data.extracting || !this._id) return;
+    wx.showActionSheet({ itemList: ['先存下来', this.data.smart ? '关闭智能追问' : '开启智能追问', '查看原文与原声'], success: result => {
+      if (!this._active) return;
+      if (result.tapIndex === 0) this.save();
+      else if (result.tapIndex === 1) this.toggleSmart();
+      else if (result.tapIndex === 2) this.detail();
+    } });
+  },
+  newConversation() {
+    if (this.data.asking || this.data.extracting || !this.flush(false)) return;
+    wx.showActionSheet({ itemList: TOPICS.map(topic => topic.label), success: result => {
+      const topic = TOPICS[result.tapIndex]; if (!this._active || !topic) return;
+      wx.redirectTo({ url: '/pages/guided/index?topic=' + topic.id });
+    } });
+  },
   async organize() {
     if (this.data.asking || this.data.extracting) return;
     if (this.data.draft.trim()) { this.setData({ error: '还有未发送的回答，请先发送，再整理故事。' }); return; }
@@ -147,6 +216,7 @@ Page(Object.assign({}, base, {
       if (result.inputVersion !== record.inputVersion) throw new Error('整理结果关联的版本不正确，请重试');
       this._repo.storeBatch(record.id, record.inputVersion, record.currentText, result.events, false); this.reload();
       this.setData({ scrollTarget: 'story-preview', notice: '故事草稿已整理，请核对后再入馆。' });
+      this.scrollLatest();
     } catch (e) { if (this._active && epoch === this._epoch) this.setData({ error: e.message, canManualOrganize: true }); }
     finally { if (epoch === this._epoch) { this._request = null; if (this._active) this.setData({ extracting: false }); } }
   },
@@ -163,8 +233,8 @@ Page(Object.assign({}, base, {
   cleanup() {
     this.flushDraft(); this._active = false; this._epoch++;
     if (this._followup) this._followup.abort(); if (this._request) this._request.abort();
-    this._followup = null; this._request = null; clearTimeout(this._draftTimer);
-    this.setData({ asking: false, extracting: false });
+    this._followup = null; this._request = null; clearTimeout(this._draftTimer); clearTimeout(this._viewportTimer);
+    this.setData({ asking: false, extracting: false, keyboardOpen: false, viewportHeight: this._windowHeight || 0 });
   },
   onHide() { this.cleanup(); }, onUnload() { this.cleanup(); }
 }));
