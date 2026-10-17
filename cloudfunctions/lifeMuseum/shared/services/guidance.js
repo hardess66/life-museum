@@ -5,6 +5,8 @@ const TOPICS = [
   { id: 'thoughts', label: '最近的感悟', opening: '最近有什么想法，是你想记下来的吗？', questions: ['是什么让你有了这个想法？', '有没有一件具体的事情，让你想到这些？', '你想给以后的自己留下一句话吗？'] }
 ];
 const MAX_MESSAGES = 80;
+const MAX_VOICE_SOURCES = 10;
+function voiceSources(message) { return message.sourceRecordIds || (message.sourceRecordId ? [message.sourceRecordId] : []); }
 function topicFor(id) { return TOPICS.find(t => t.id === id) || TOPICS[0]; }
 function userText(messages) { return messages.filter(m => m.role === 'user').map(m => m.content).join('\n\n'); }
 function nextQuestion(record) {
@@ -16,4 +18,4 @@ function latestGuided(records) {
     .sort((a, b) => b.updatedAt - a.updatedAt)[0] || null;
 }
 function isPauseRequest(text) { return /^(先不聊了|先不说了|先讲到这(?:里)?|今天(?:就|先)?聊到这(?:里)?|今天(?:就|先)?讲到这(?:里)?|先存下来|先保存)[。！!\s]*$/.test(text.trim()); }
-module.exports = { TOPICS, MAX_MESSAGES, topicFor, userText, nextQuestion, latestGuided, isPauseRequest };
+module.exports = { TOPICS, MAX_MESSAGES, MAX_VOICE_SOURCES, voiceSources, topicFor, userText, nextQuestion, latestGuided, isPauseRequest };

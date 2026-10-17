@@ -16,6 +16,16 @@ App({ globalData: {}, onLaunch() { this.resetPreview(); }, resetPreview() {
   repo.createGuidedRecord('school');
   api.extract = input => Object.assign(Promise.resolve({ inputVersion: input.inputVersion, events: [{ title: '记忆里的张老师', summary: input.text, type: '求学', location: null, people: [], time: emptyTime(), evidenceQuote: input.text, issues: ['界面测试替身，请勿作为真实 AI 效果评估。'] }] }), { abort() {} });
   api.guide = input => Object.assign(Promise.resolve({ guidanceVersion: input.guidanceVersion, question: '张老师上课时，有没有一个让你一直记得的举动？' }), { abort() {} });
+  api.transcribe = () => Object.assign(Promise.resolve({ text: '张老师常在校园的大树下，耐心地给我们讲数学题。' }), { abort() {} });
+}, installVoicePreview(page) {
+  const repo = this.globalData.previewRepo; let listener, parentId, active = false;
+  page._inlineRecorder = {
+    subscribe(id, fn) { listener = fn; return () => { if (listener === fn) listener = null; }; },
+    pendingSession() { return null; }, retry() {},
+    start(id, options) { parentId = options.parentId; active = true; if (listener) listener({ recording: true, seconds: 2 }); },
+    cancel() { active = false; if (listener) listener({ recording: false, cancelled: true }); },
+    stop(id, leaving) { if (!active) return; active = false; const record = repo.createRecord('voice', parentId), saved = repo.attachAudio(record.id, 'cloud://isolated-preview/source.mp3', 2200); if (listener) listener({ recording: false, record: saved, interrupted: !!leaving }); }
+  };
 } });\n`);
   console.log('已准备隔离预览项目：' + project);
 }

@@ -1,12 +1,13 @@
 const { getRepository } = require('../../services/repository');
 const { editorDefinition } = require('../../services/storyEditor');
 const { guard, modal } = require('../../utils/page');
-const { TOPICS, topicFor, nextQuestion, isPauseRequest } = require('../../services/guidance');
+const { TOPICS, topicFor, nextQuestion, isPauseRequest, voiceSources } = require('../../services/guidance');
+const inlineVoice = require('../../services/guidedVoice');
 const api = require('../../services/apiClient');
 const base = editorDefinition('text');
 const unsaved = new Map();
-Page(Object.assign({}, base, {
-  data: Object.assign({}, base.data, { draft: '', hasDraft: false, saveFailed: false, messages: [], topicLabel: '', smart: false, asking: false, notice: '', preview: null, scrollTarget: '', answerCount: 0, viewportHeight: 0, keyboardOpen: false, showJump: false }),
+Page(Object.assign({}, base, inlineVoice.methods, {
+  data: Object.assign({}, base.data, inlineVoice.data, { draft: '', hasDraft: false, saveFailed: false, messages: [], topicLabel: '', smart: false, asking: false, notice: '', preview: null, scrollTarget: '', answerCount: 0, viewportHeight: 0, keyboardOpen: false, showJump: false }),
   onLoad(query) {
     this._active = true; this._epoch = 0; this._query = query || {};
     this._followTail = true;
@@ -19,8 +20,9 @@ Page(Object.assign({}, base, {
       const record = this._query.id ? state.records.find(r => r.id === this._query.id) : this._repo.createGuidedRecord(this._query.topic);
       if (!record || !record.guidance) throw new Error('引导记录不存在，请返回首页重新打开');
       this._id = record.id; this._personId = state.person.id; this._draftDirty = false;
-      const draft = unsaved.has(record.id) ? unsaved.get(record.id) : record.guidance.draft;
-      this.setData({ person: state.person, draft, hasDraft: !!draft.trim(), saveFailed: unsaved.has(record.id), error: '' });
+      const recovery = unsaved.get(record.id), draft = recovery ? recovery.draft : record.guidance.draft;
+      this._draftSources = recovery ? recovery.sources : record.guidance.draftSourceRecordIds || [];
+      this.setData({ person: state.person, draft, hasDraft: !!draft.trim(), voiceDraftCount: this._draftSources.length, saveFailed: unsaved.has(record.id), error: '' });
       this._draftDirty = unsaved.has(record.id); this.reload();
       if (this._draftDirty) this.setData({ notice: '已找回上次尚未保存的回答。', error: '请重试保存，确认成功后再离开。' });
     } catch (e) { this.setData({ error: e.message }); }
@@ -79,7 +81,7 @@ Page(Object.assign({}, base, {
     if (this._ready) this.refreshViewport();
     if (!this._id) return;
     try {
-      this.assertContext(); this.reload();
+      this.assertContext(); this.reload(); this.restoreInlineVoice();
       const last = this.data.messages[this.data.messages.length - 1];
       if (last && last.role === 'user' && !this.data.preview && this.data.record.status !== 'organized') this.ask();
     } catch (e) { this.setData({ error: e.message }); }
@@ -87,9 +89,13 @@ Page(Object.assign({}, base, {
   reload() {
     const state = this._repo.read(), record = state.records.find(r => r.id === this._id);
     if (!record || !record.guidance) throw new Error('这段讲述暂不可用，请返回首页重试');
+    if (!this._draftDirty) {
+      this._draftSources = record.guidance.draftSourceRecordIds || [];
+      this.setData({ draft: record.guidance.draft, hasDraft: !!record.guidance.draft.trim(), voiceDraftCount: this._draftSources.length });
+    }
     const messages = record.guidance.messages;
     const previousIds = this._seenMessageIds;
-    const viewMessages = messages.map(message => Object.assign({}, message, { enter: !!previousIds && !previousIds.has(message.id) }));
+    const viewMessages = messages.map(message => Object.assign({}, message, { sources: voiceSources(message), enter: !!previousIds && !previousIds.has(message.id) }));
     this._seenMessageIds = new Set(messages.map(message => message.id));
     const batch = state.batches.filter(b => b.recordId === record.id && b.inputVersion === record.inputVersion && b.inputTextSnapshot === record.currentText && !b.confirmedAt).pop();
     this.setData({ record, text: record.currentText, title: record.title, count: record.currentText.length,
@@ -101,7 +107,8 @@ Page(Object.assign({}, base, {
     if (this._followTail !== false) this.scrollLatest();
   },
   editDraft(e) {
-    this.setData({ draft: e.detail.value, hasDraft: !!e.detail.value.trim(), saveState: this.data.saveFailed ? '保存失败，请重试' : '正在保存…' }); this._draftDirty = true;
+    if (!e.detail.value.trim()) this._draftSources = [];
+    this.setData({ draft: e.detail.value, hasDraft: !!e.detail.value.trim(), voiceDraftCount: this._draftSources.length, voiceHint: '', saveState: this.data.saveFailed ? '保存失败，请重试' : '正在保存…' }); this._draftDirty = true;
     clearTimeout(this._draftTimer);
     if (wx.enableAlertBeforeUnload) wx.enableAlertBeforeUnload({ message: '回答尚未保存，请确认保存成功后离开。' });
     this._draftTimer = setTimeout(() => this.flushDraft(), 650);
@@ -110,10 +117,10 @@ Page(Object.assign({}, base, {
     clearTimeout(this._draftTimer);
     if (!this._id || !this._draftDirty) return true;
     try {
-      this.assertContext(); this._repo.saveGuidedDraft(this._id, this.data.draft); this._draftDirty = false; unsaved.delete(this._id);
+      this.assertContext(); this._repo.saveGuidedDraft(this._id, this.data.draft, this._draftSources); this._draftDirty = false; unsaved.delete(this._id);
       if (wx.disableAlertBeforeUnload) wx.disableAlertBeforeUnload();
       this.setData(Object.assign({ saveState: '已保存到本机', saveFailed: false }, this.data.saveFailed ? { error: '' } : {})); return true;
-    } catch (e) { unsaved.set(this._id, this.data.draft); this.setData({ error: e.message, saveFailed: true, saveState: '保存失败，请重试' }); return false; }
+    } catch (e) { unsaved.set(this._id, { draft: this.data.draft, sources: this._draftSources.slice() }); this.setData({ error: e.message, saveFailed: true, saveState: '保存失败，请重试' }); return false; }
   },
   retrySave() { if (this.flushDraft()) this.reload(); },
   flush(explicit) {
@@ -130,15 +137,16 @@ Page(Object.assign({}, base, {
     try {
       this.assertContext(); const record = this._repo.read().records.find(r => r.id === this._id);
       if (isPauseRequest(this.data.draft)) {
-        this._repo.saveGuidedDraft(this._id, ''); this.setData({ draft: '', hasDraft: false, error: '', notice: '好的，先讲到这里。已经保存到本机，随时可以回来继续。' }); this.reload(); return true;
+        this._repo.saveGuidedDraft(this._id, ''); this._draftSources = []; this.setData({ draft: '', hasDraft: false, voiceDraftCount: 0, error: '', notice: '好的，先讲到这里。已经保存到本机，随时可以回来继续。' }); this.reload(); return true;
       }
       this._followTail = true;
-      this._repo.appendGuidedAnswer(this._id, this.data.draft, record.guidance.version);
-      this.setData({ draft: '', hasDraft: false, error: '', notice: '', canManualOrganize: false }); this.reload(); return true;
+      this._repo.appendGuidedAnswer(this._id, this.data.draft, record.guidance.version, this._draftSources);
+      this._draftSources = [];
+      this.setData({ draft: '', hasDraft: false, voiceDraftCount: 0, voiceHint: '', error: '', notice: '', canManualOrganize: false }); this.reload(); return true;
     } catch (e) { this.setData({ error: e.message }); return false; }
   },
   async send() {
-    if (this.data.asking || this.data.extracting || !this.data.draft.trim()) return;
+    if (this.data.asking || this.data.extracting || this.data.voiceBusy || !this.data.draft.trim()) return;
     const paused = isPauseRequest(this.data.draft);
     if (this.submitDraft() && !paused) await this.ask();
   },
@@ -158,7 +166,7 @@ Page(Object.assign({}, base, {
     else this.setData({ notice: '这一段已经聊了不少。可以继续补充，也可以整理成故事。' });
   },
   async ask() {
-    if (this.data.asking || this.data.extracting || !this._id) return;
+    if (this.data.asking || this.data.extracting || this.data.voiceBusy || !this._id) return;
     let record;
     try {
       this.assertContext(); record = this._repo.read().records.find(r => r.id === this._id);
@@ -187,7 +195,7 @@ Page(Object.assign({}, base, {
     }
   },
   async toggleSmart() {
-    if (this.data.asking || this.data.extracting || !this._id) return;
+    if (this.data.asking || this.data.extracting || this.data.voiceBusy || !this._id) return;
     const enabled = !this.data.smart;
     if (enabled) {
       const result = await modal({ title: '开启智能追问', content: '开启后，每次发送回答或换个问题，会将本段已发送的对话与当前人物资料发送给千问，生成下一句追问。未发送的文字不会发送。你可以随时关闭，继续用基础引导。', confirmText: '开启', cancelText: '暂不开启' });
@@ -198,7 +206,7 @@ Page(Object.assign({}, base, {
   },
   save() { if (this.flush(false)) wx.showToast({ title: '讲述已保存', icon: 'success' }); },
   more() {
-    if (this.data.asking || this.data.extracting || !this._id) return;
+    if (this.data.asking || this.data.extracting || this.data.voiceBusy || !this._id) return;
     wx.showActionSheet({ itemList: ['先存下来', this.data.smart ? '关闭智能追问' : '开启智能追问', '查看原文与原声'], success: result => {
       if (!this._active) return;
       if (result.tapIndex === 0) this.save();
@@ -207,21 +215,21 @@ Page(Object.assign({}, base, {
     } });
   },
   newConversation() {
-    if (this.data.asking || this.data.extracting || !this.flush(false)) return;
+    if (this.data.asking || this.data.extracting || this.data.voiceBusy || !this.flush(false)) return;
     wx.showActionSheet({ itemList: TOPICS.map(topic => topic.label), success: result => {
       const topic = TOPICS[result.tapIndex]; if (!this._active || !topic) return;
       wx.redirectTo({ url: '/pages/guided/index?topic=' + topic.id });
     } });
   },
   async organize() {
-    if (this.data.asking || this.data.extracting) return;
+    if (this.data.asking || this.data.extracting || this.data.voiceBusy) return;
     if (!this.data.draft.trim() && this.data.preview) { this.review(); return; }
     if (!this.submitDraft()) return;
     if (!this.data.text.trim()) { this.setData({ error: '先讲一句你想留下的话，再整理故事。' }); return; }
     return this.extract();
   },
   async extract() {
-    if (this.data.asking || this.data.extracting || !this.data.text.trim()) return;
+    if (this.data.asking || this.data.extracting || this.data.voiceBusy || !this.data.text.trim()) return;
     const record = this.flush(true); if (!record) return;
     const epoch = ++this._epoch;
     this.setData({ extracting: true, error: '', canManualOrganize: false });
@@ -237,17 +245,11 @@ Page(Object.assign({}, base, {
     } catch (e) { if (this._active && epoch === this._epoch) this.setData({ error: e.message, canManualOrganize: true }); }
     finally { if (epoch === this._epoch) { this._request = null; if (this._active) this.setData({ extracting: false }); } }
   },
-  manualOrganize() { if (this.data.asking || this.data.extracting || !this.submitDraft()) return; return base.manualOrganize.call(this); },
-  async voice() {
-    if (this.data.asking || this.data.extracting || !this.flush(false)) return;
-    if (this.data.draft.trim()) { this.setData({ error: '先发送当前文字，再用语音补充，避免漏掉这段回答。' }); return; }
-    const state = this._repo.read(), parent = state.records.find(r => r.id === this._id);
-    const pending = state.records.find(r => r.guidanceParent && r.guidanceParent.recordId === parent.id && r.guidanceParent.version === parent.guidance.version && !parent.guidance.messages.some(m => m.sourceRecordId === r.id));
-    wx.navigateTo({ url: '/pages/voice/index' + (pending ? '?id=' + pending.id : '?guide=' + this._id) });
-  },
+  manualOrganize() { if (this.data.asking || this.data.extracting || this.data.voiceBusy || !this.submitDraft()) return; return base.manualOrganize.call(this); },
   source(e) { wx.navigateTo({ url: '/pages/record-detail/index?id=' + e.currentTarget.dataset.id }); },
   review() { if (this.data.preview) wx.navigateTo({ url: '/pages/confirm/index?id=' + this.data.preview.id }); },
   cleanup() {
+    this.cleanupInlineVoice();
     this.flushDraft(); this._active = false; this._epoch++;
     if (this._followup) this._followup.abort(); if (this._request) this._request.abort();
     this._followup = null; this._request = null; clearTimeout(this._draftTimer); clearTimeout(this._viewportTimer);

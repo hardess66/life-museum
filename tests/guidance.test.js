@@ -167,3 +167,18 @@ test('最后一句超出原文上限时保留输入和原文，整理失败后�
   p.editDraft({ detail: { value: '' } }); await p.organize(); assert.equal(calls, 1); assert.equal(p.data.canManualOrganize, true);
   p.manualOrganize(); assert.match(wx.route, /pages\/confirm/); assert.equal(repo.read().events.length, 0); p.cleanup();
 });
+test('语音转写草稿的来源经离线队列重放与重启恢复，发送后仍能找到原声', async t => {
+  let journal; const vault = { read: () => journal ? copy(journal) : null, write(k, value) { journal = copy(value); } };
+  const context = { userId: 'user_voice', personId: 'person_voice', person: { id: 'person_voice', name: '示例人物' } };
+  const make = () => createSyncEngine({ context, vault, remote: async () => { throw new Error('offline'); } });
+  const engine = make(); t.after(() => engine.dispose());
+  const parent = engine.createGuidedRecord('school'), source = engine.createRecord('voice', parent.id);
+  engine.attachAudio(source.id, 'wxfile://saved-source.mp3', 2200); engine.applyTranscript(source.id, '学校门口的大树。', 'wxfile://saved-source.mp3', source.inputVersion);
+  engine.saveGuidedDraft(parent.id, '我记得学校门口的大树。', [source.id]); await assert.rejects(engine.sync(), /offline/);
+  const restored = make(); t.after(() => restored.dispose());
+  assert.deepEqual(restored.read().records.find(r => r.id === parent.id).guidance.draftSourceRecordIds, [source.id]);
+  restored.appendGuidedAnswer(parent.id, '我记得学校门口的大树。', parent.guidance.version, [source.id]);
+  const replayed = journal.operations.reduce((state, operation) => applyOperation(state, operation).state, { ...initial(), person: context.person });
+  const validated = validateSnapshot(replayed, context.personId), answer = validated.records.find(r => r.id === parent.id).guidance.messages[1];
+  assert.deepEqual(answer.sourceRecordIds, [source.id]); assert.equal(validated.records.find(r => r.id === source.id).originalTranscript, '学校门口的大树。');
+});
