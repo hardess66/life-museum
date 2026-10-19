@@ -14,7 +14,8 @@ Page(readablePage({
       const events = s.events.filter(e => e.status === 'confirmed'), last = latestGuided(s.records);
       const answer = last && last.guidance.messages.filter(m => m.role === 'user').pop();
       const resume = last ? { id: last.id, topic: topicFor(last.guidance.topic).label, draft: !!last.guidance.draft.trim(), snippet: (last.guidance.draft.trim() || answer && answer.content || last.currentText).replace(/\s+/g, ' ').slice(0, 100) } : null;
-      this.setData(Object.assign({ person: s.person, familyName: family && family.name || '我的家族', initial: s.person.name.slice(0, 1), count: events.length, syncLabel: getRepositoryStatus(), resume, error: '' }, groupEvents(events)));
+      const recent = events.slice().sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 3);
+      this.setData(Object.assign({ person: s.person, familyName: family && family.name || '我的家族', initial: s.person.name.slice(0, 1), count: events.length, syncLabel: getRepositoryStatus(), resume, error: '' }, groupEvents(recent)));
     } catch (e) { this.setData({ error: e.message }); }
   },
   begin() { if (this.data.resume) this.continueChat(); else wx.navigateTo({ url: '/pages/guided/index?topic=everyday&input=voice' }); },

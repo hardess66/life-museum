@@ -1,9 +1,19 @@
 const { readablePage } = require('../../services/reading');
-const { guard, recordView, openRecord } = require('../../utils/page');
+const { guard, openRecord } = require('../../utils/page');
+const { libraryRecords, queryRecords } = require('../../services/library');
 Page(readablePage({
-  data: { person: null, records: [], error: '' },
+  data: { person: null, records: [], query: '', filter: 'all', resultCount: 0, totalCount: 0, hasMore: false, error: '' },
   onShow() { this.reload(); },
-  reload() { try { const s = guard(); if (s) this.setData({ person: s.person, records: s.records.slice().sort((a, b) => b.updatedAt - a.updatedAt).map(recordView), error: '' }); } catch (e) { this.setData({ error: e.message }); } },
-  detail(e) { wx.navigateTo({ url: '/pages/record-detail/index?id=' + e.currentTarget.dataset.id }); },
+  reload() { try { const s = guard(); if (!s) return; if (this.data.person && this.data.person.id !== s.person.id) { this._limit = 20; this.setData({ query: '', filter: 'all' }); } this._items = libraryRecords(s); this.setData({ person: s.person, totalCount: this._items.length, error: '' }); this.applyQuery(); } catch (e) { this.setData({ error: e.message }); } },
+  applyQuery() { clearTimeout(this._searchTimer); this.setData(queryRecords(this._items || [], this.data.query, this.data.filter, this._limit || 20)); },
+  search(e) { this.setData({ query: e.detail.value }); clearTimeout(this._searchTimer); this._searchTimer = setTimeout(() => { this._limit = 20; this.applyQuery(); }, 160); },
+  confirmSearch() { clearTimeout(this._searchTimer); this._limit = 20; this.applyQuery(); },
+  clearSearch() { clearTimeout(this._searchTimer); this._limit = 20; this.setData({ query: '' }); this.applyQuery(); },
+  filter(e) { clearTimeout(this._searchTimer); this._limit = 20; this.setData({ filter: e.currentTarget.dataset.filter }); this.applyQuery(); },
+  more() { if (!this.data.hasMore) return; this._limit = (this._limit || 20) + 20; this.applyQuery(); },
+  onReachBottom() { this.more(); },
+  onHide() { clearTimeout(this._searchTimer); }, onUnload() { clearTimeout(this._searchTimer); },
+  detail(e) { const record = this.data.records.find(r => r.id === e.currentTarget.dataset.id); if (record) wx.navigateTo({ url: record.url }); },
+  begin() { wx.navigateTo({ url: '/pages/guided/index?input=voice' }); },
   write() { openRecord(null, 'text'); }
 }));

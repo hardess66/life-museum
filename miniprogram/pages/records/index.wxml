@@ -1,1 +1,16 @@
-<view class="page" style="{{readingStyle}}"><view wx:if="{{person}}" class="context">正在为【{{person.name}}】记录</view><view class="row between"><view class="heading">我的记录</view><text class="link" bindtap="write">＋ 写一段</text></view><view class="muted">还没整理好的故事，也会好好留下。</view><view wx:if="{{error}}" class="error">{{error}}<button bindtap="reload">重试</button></view><view wx:if="{{!records.length}}" class="card empty section"><view class="subheading">从一句话开始</view><view class="muted">记录本身不依赖 AI，随时可以先存下。</view></view><view class="section"><view wx:for="{{records}}" wx:key="id" class="card" data-id="{{item.id}}" bindtap="detail"><view class="row between"><text class="pill">{{item.guidance ? '聊天' : (item.sourceType === 'voice' ? '语音' : '文字')}} · {{item.statusLabel}}</text><text class="muted small">{{item.dateLabel}}</text></view><view class="item-title">{{item.displayTitle}}</view><view class="muted pre">{{item.snippet}}</view><text wx:if="{{item.isExample}}" class="pill example">示例</text></view></view></view>
+<view class="page records-page" style="{{readingStyle}}">
+  <view wx:if="{{person}}" class="context">{{person.name}}的故事</view>
+  <view class="row between"><view class="heading">我的记录</view><button class="write-record" bindtap="write">写一段</button></view>
+  <view class="library-search"><input value="{{query}}" bindinput="search" bindconfirm="confirmSearch" maxlength="80" confirm-type="search" placeholder="找一段故事或一个名字" placeholder-style="color:#59636f" aria-label="搜索当前人物的故事" /><button wx:if="{{query}}" bindtap="clearSearch">清空</button></view>
+  <view class="library-filters"><button wx:for="{{['all','pending','done']}}" wx:key="*this" data-filter="{{item}}" bindtap="filter" class="{{filter === item ? 'active' : ''}}" aria-label="{{item === 'all' ? '全部记录' : item === 'pending' ? '待整理记录' : '已入馆记录'}}{{filter === item ? '，已选中' : ''}}">{{item === 'all' ? '全部' : item === 'pending' ? '待整理' : '已入馆'}}</button></view>
+  <view wx:if="{{error}}" class="error">{{error}}<button bindtap="reload">重试读取</button></view>
+  <view wx:elif="{{!totalCount}}" class="card empty library-empty"><view class="subheading">先留下一句话</view><view class="muted">说到哪，就记到哪。没整理完也能回来继续。</view><button class="primary section" bindtap="begin">说一段往事</button></view>
+  <view wx:elif="{{!resultCount}}" class="card empty library-empty"><view class="subheading">{{query ? '没有找到这段故事' : filter === 'done' ? '故事核对后，会留在这里' : '这会儿没有待整理的记录'}}</view><view class="muted">{{query ? '试试更短的词，比如一个人名或地点。' : '可以切回“全部”，看看已经留下的讲述。'}}</view><button wx:if="{{query}}" class="secondary section" bindtap="clearSearch">清空搜索</button></view>
+  <block wx:else>
+    <view class="library-count">{{query ? '找到' : '共'}} {{resultCount}} 段记录</view>
+    <view class="record-list"><view wx:for="{{records}}" wx:key="id" class="record-card" data-id="{{item.id}}" bindtap="detail" hover-class="pressed" aria-role="button" aria-label="{{item.title}}，{{item.statusLabel}}，{{item.openLabel}}">
+      <view class="record-meta"><text>{{item.kind}} · {{item.statusLabel}}</text><text>{{item.dateLabel}}</text></view><view class="item-title">{{item.title}}</view><view class="record-snippet">{{item.snippet}}</view><view class="record-bottom"><text wx:if="{{item.isExample}}" class="pill example">示例</text><text class="record-open">{{item.openLabel}} ›</text></view>
+    </view></view>
+    <button wx:if="{{hasMore}}" class="secondary section load-more" bindtap="more">再看20段</button><view wx:else class="footer-note">{{query ? '以上是搜索到的记录' : '讲过的故事，都在这里'}}</view>
+  </block>
+</view>
