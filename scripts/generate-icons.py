@@ -9,7 +9,7 @@ for name in ['life', 'museum', 'relations', 'mine']:
     for active in [False, True]:
         im = Image.new('RGBA', (81 * scale, 81 * scale))
         d = ImageDraw.Draw(im)
-        color = '#305D51' if active else '#8C8980'
+        color = '#214F7B' if active else '#59636F'
         def line(points):
             d.line([(int(x * scale), int(y * scale)) for x, y in points], fill=color, width=3 * scale, joint='curve')
         def circle(box):

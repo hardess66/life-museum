@@ -153,3 +153,23 @@ test('定时备份游标分批运行，未改变版本不重复上传', async ()
 test('切换微信身份后的旧请求即使新账号有家族权限，也在写入前拒绝', async () => { const s = await setup(), who = { APPID: 'wx_test', OPENID: 'another_owner' }, userId = id('user', who.APPID + ':' + who.OPENID); await s.store.set('memberships', id('membership', s.familyId + ':' + userId), { role: 'owner' }); await assert.rejects(s.call('mutate', { personId: s.personId, expectedUser: s.user.id, baseRevision: 0, operation: { id: 'old_account_op', method: 'createRecord', args: ['text'] } }, who), { code: 'AUTH_CHANGED' }); assert.equal((await s.state()).records.length, 0); });
 test('同时提取同一正文只启动一次 AI，等待期间重试不重复计费', async t => { const s = await setup(), e = engine(t, s); const r = e.createRecord('text'), saved = e.saveRecord(r.id, { currentText: fixture.text }, true); await e.sync(); let complete, started; const began = new Promise(resolve => { started = resolve; }); s.ai.extract = async () => { started(); return new Promise(resolve => { complete = () => resolve(fixture.events); }); }; const data = { recordId: r.id, inputVersion: saved.inputVersion, text: fixture.text }; const first = s.remote('extract', data); await began; await assert.rejects(s.remote('extract', data), { code: 'AI_PROCESSING' }); complete(); await first; assert.deepEqual((await s.remote('extract', data)).events, fixture.events); const usage = await s.store.get('usage', s.user.id + '_' + new Date().toISOString().slice(0, 10)); assert.equal(usage.calls, 1); });
 test('中文按 UTF-8 分片可还原，单人物大小上限受控', () => { const state = { text: '记忆'.repeat(50000) }; const chunks = pack(state); assert.ok(chunks.every(x => Buffer.byteLength(x.text) <= 40960)); assert.deepEqual(JSON.parse(chunks.map(x => x.text).join('')), state); assert.throws(() => pack({ text: 'x'.repeat(8 * 1024 * 1024) }), { code: 'PERSON_SIZE_LIMIT' }); });
+test('云端追问只使用已同步的当前人物对话，忽略客户端伪造材料且同版本缓存', async t => {
+  const s = await setup(), e = engine(t, s); let record = e.createGuidedRecord('school');
+  e.setGuidedSmart(record.id, true); record = e.appendGuidedAnswer(record.id, '张老师教过我数学。', record.guidance.version); e.saveGuidedDraft(record.id, '这句尚未发送'); await e.sync();
+  let calls = 0, received; s.ai.guide = async input => { calls++; received = input; return { question: '你还记得张老师上课时的哪件事？' }; };
+  const data = { recordId: record.id, guidanceVersion: record.guidance.version, person: { name: '伪造人物' }, messages: [{ role: 'user', content: '伪造材料' }] };
+  const first = await s.remote('guide', data), second = await s.remote('guide', data);
+  assert.deepEqual(second, first); assert.equal(calls, 1); assert.equal(received.person.name, '爸爸'); assert.equal(received.messages[1].content, '张老师教过我数学。'); assert.equal(JSON.stringify(received).includes('尚未发送'), false); assert.equal(JSON.stringify(received).includes('伪造'), false);
+  const meter = await s.store.get('usage', s.user.id + '_' + new Date().toISOString().slice(0, 10)); assert.equal(meter.calls, 1);
+});
+test('未开启、只读、越权和过期对话不触发云端 AI，失败结果不缓存', async t => {
+  const s = await setup(), e = engine(t, s); const record = e.createGuidedRecord('everyday'); await e.sync(); let calls = 0; s.ai.guide = async () => { calls++; return { question: '' }; };
+  const data = { recordId: record.id, guidanceVersion: record.guidance.version };
+  await assert.rejects(s.remote('guide', data), { code: 'VALIDATION_ERROR' });
+  e.setGuidedSmart(record.id, true); await e.sync();
+  await assert.rejects(s.remote('guide', { ...data, guidanceVersion: 999 }), { code: 'STALE_INPUT' });
+  const intruder = { APPID: 'wx_test', OPENID: 'intruder' }; await s.call('login', {}, intruder); await assert.rejects(s.call('guide', { ...data, personId: s.personId }, intruder), { code: 'FORBIDDEN' });
+  const viewer = { APPID: 'wx_test', OPENID: 'viewer' }, userId = id('user', viewer.APPID + ':' + viewer.OPENID);
+  await s.store.set('memberships', id('membership', s.familyId + ':' + userId), { role: 'viewer', familyId: s.familyId, userId }); await assert.rejects(s.call('guide', { ...data, personId: s.personId }, viewer), { code: 'FORBIDDEN' }); assert.equal(calls, 0);
+  await assert.rejects(s.remote('guide', data), { code: 'INVALID_AI_OUTPUT' }); await assert.rejects(s.remote('guide', data), { code: 'INVALID_AI_OUTPUT' }); assert.equal(calls, 2);
+});
