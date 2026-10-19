@@ -1,3 +1,4 @@
+const { openPage } = require('../../utils/navigation');
 const { readablePage } = require('../../services/reading');
 const { getRepository } = require('../../services/repository');
 const { editorDefinition } = require('../../services/storyEditor');
@@ -6,6 +7,7 @@ const { TOPICS, topicFor, nextQuestion, isPauseRequest, voiceSources } = require
 const inlineVoice = require('../../services/guidedVoice');
 const api = require('../../services/apiClient');
 const base = editorDefinition('text');
+const { updateView } = require('../../utils/view');
 const unsaved = new Map();
 Page(readablePage(Object.assign({}, base, inlineVoice.methods, {
   data: Object.assign({}, base.data, inlineVoice.data, { draft: '', hasDraft: false, saveFailed: false, messages: [], topicLabel: '', smart: false, asking: false, notice: '', preview: null, scrollTarget: '', answerCount: 0, viewportHeight: 0, keyboardOpen: false, showJump: false }),
@@ -92,20 +94,21 @@ Page(readablePage(Object.assign({}, base, inlineVoice.methods, {
     if (!record || !record.guidance) throw new Error('这段讲述暂不可用，请返回首页重试');
     if (!this._draftDirty) {
       this._draftSources = record.guidance.draftSourceRecordIds || [];
-      this.setData({ draft: record.guidance.draft, hasDraft: !!record.guidance.draft.trim(), voiceDraftCount: this._draftSources.length });
+      updateView(this, { draft: record.guidance.draft, hasDraft: !!record.guidance.draft.trim(), voiceDraftCount: this._draftSources.length });
     }
     const messages = record.guidance.messages;
     const previousIds = this._seenMessageIds;
-    const viewMessages = messages.map(message => Object.assign({}, message, { sources: voiceSources(message), enter: !!previousIds && !previousIds.has(message.id) }));
+    const viewMessages = messages.map(message => ({ id: message.id, role: message.role, content: message.content, sources: voiceSources(message), enter: !!previousIds && !previousIds.has(message.id) }));
     this._seenMessageIds = new Set(messages.map(message => message.id));
     const batch = state.batches.filter(b => b.recordId === record.id && b.inputVersion === record.inputVersion && b.inputTextSnapshot === record.currentText && !b.confirmedAt).pop();
-    this.setData({ record, text: record.currentText, title: record.title, count: record.currentText.length,
+    this._record = record;
+    const changed = updateView(this, { record: { id: record.id, status: record.status }, text: record.currentText, title: record.title, count: record.currentText.length,
       remaining: Math.max(0, 10000 - record.currentText.length - (record.currentText ? 2 : 0)),
       messages: viewMessages, smart: record.guidance.smart, topicLabel: topicFor(record.guidance.topic).label,
       answerCount: messages.filter(m => m.role === 'user').length,
       preview: batch ? { id: batch.id, count: batch.candidates.length, title: batch.candidates[0] && batch.candidates[0].title || '这段记忆还可以补充', summary: batch.candidates[0] && batch.candidates[0].summary || '可以核对或手动补充故事。' } : null,
-      saveState: this.data.saveFailed ? '保存失败，请重试' : this._draftDirty ? '正在保存…' : '已保存到本机' });
-    if (this._followTail !== false) this.scrollLatest();
+      saveState: this.data.saveFailed ? '保存失败，请重试' : this._draftDirty ? '正在保存…' : '已保存到本机' }, ['messages']);
+    if (this._followTail !== false && Object.keys(changed).some(key => key === 'preview' || key === 'messages' || key.startsWith('messages['))) this.scrollLatest();
   },
   editDraft(e) {
     if (!e.detail.value.trim()) this._draftSources = [];
@@ -129,7 +132,7 @@ Page(readablePage(Object.assign({}, base, inlineVoice.methods, {
     try {
       this.assertContext(); const record = this._repo.read().records.find(r => r.id === this._id);
       if (explicit && record.currentText.trim()) this._repo.saveRecord(record.id, { currentText: record.currentText }, true);
-      this.reload(); return this.data.record;
+      this.reload(); return this._record;
     } catch (e) { this.setData({ error: e.message }); return null; }
   },
   submitDraft() {
@@ -220,7 +223,7 @@ Page(readablePage(Object.assign({}, base, inlineVoice.methods, {
     if (this.data.asking || this.data.extracting || this.data.voiceBusy || !this.flush(false)) return;
     wx.showActionSheet({ itemList: TOPICS.map(topic => topic.label), success: result => {
       const topic = TOPICS[result.tapIndex]; if (!this._active || !topic) return;
-      wx.redirectTo({ url: '/pages/guided/index?topic=' + topic.id });
+      openPage(this, { replace: true, url: '/pages/guided/index?topic=' + topic.id });
     } });
   },
   async organize() {
@@ -248,8 +251,8 @@ Page(readablePage(Object.assign({}, base, inlineVoice.methods, {
     finally { if (epoch === this._epoch) { this._request = null; if (this._active) this.setData({ extracting: false }); } }
   },
   manualOrganize() { if (this.data.asking || this.data.extracting || this.data.voiceBusy || !this.submitDraft()) return; return base.manualOrganize.call(this); },
-  source(e) { wx.navigateTo({ url: '/pages/record-detail/index?id=' + e.currentTarget.dataset.id }); },
-  review() { if (this.data.preview) wx.navigateTo({ url: '/pages/confirm/index?id=' + this.data.preview.id }); },
+  source(e) { openPage(this, { url: '/pages/record-detail/index?id=' + e.currentTarget.dataset.id }); },
+  review() { if (this.data.preview) openPage(this, { url: '/pages/confirm/index?id=' + this.data.preview.id }); },
   cleanup() {
     this.cleanupInlineVoice();
     this.flushDraft(); this._active = false; this._epoch++;

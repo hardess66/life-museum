@@ -19,3 +19,18 @@ test('导航切换防止重复点击，失败不伪造已切换状态，可再�
   h.bar.switchTab(event); assert.equal(h.next(), first); assert.equal(h.bar.data.selected, 3);
   first.fail(); first.complete(); assert.match(h.toast(), /重试/); h.bar.switchTab(event); assert.notEqual(h.next(), first);
 });
+
+test('连续点击只打开一次，返回后可再次打开，迟到失败不影响新导航', t => {
+  const { openPage } = require('../miniprogram/utils/navigation'), { readablePage } = require('../miniprogram/services/reading');
+  const calls = []; global.wx = { getStorageSync: () => '', navigateTo: options => calls.push(options), showToast() {} }; t.after(() => delete global.wx);
+  const p = { ...readablePage({}), data: {}, setData(patch) { Object.assign(this.data, patch); } };
+  openPage(p, { url: '/first' }); openPage(p, { url: '/first' }); assert.equal(calls.length, 1);
+  p.onShow(); openPage(p, { url: '/second' }); calls[0].fail(); openPage(p, { url: '/third' }); assert.equal(calls.length, 2);
+  calls[1].fail(); openPage(p, { url: '/third' }); assert.equal(calls.length, 3);
+});
+test('核对页返回修改时，聊天记录仍进入记忆助手', t => {
+  const { createRepository, setRepositoryFactory } = require('../miniprogram/services/repository'), { openRecord } = require('../miniprogram/utils/page');
+  let state, route; const repo = createRepository({ getStorageSync: () => state || '', setStorageSync: (k, v) => { state = v; } }); repo.savePerson({ name: '示例人物' }); const r = repo.createGuidedRecord(); setRepositoryFactory(() => repo);
+  global.wx = { navigateTo: options => { route = options.url; } }; t.after(() => { delete global.wx; setRepositoryFactory(null); });
+  openRecord(r.id, 'text', {}); assert.equal(route, '/pages/guided/index?id=' + r.id);
+});

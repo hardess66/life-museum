@@ -1,5 +1,6 @@
 // Device preferences only; never stored in a person's story or cloud snapshot.
 const KEY = 'lifeMuseum.reading.v1';
+const { updateView } = require('../utils/view');
 const SIZES = [20, 22, 24];
 function read(platform = wx) {
   try {
@@ -15,16 +16,16 @@ function save(patch, platform = wx) {
 }
 function apply(page) {
   const preference = read(), size = preference.size;
-  page.setData({ readingSize: size, voiceControl: preference.voiceControl,
+  const changed = updateView(page, { readingSize: size, voiceControl: preference.voiceControl,
     readingStyle: '--body-size:' + size + 'px;--small-size:' + (size - 2) + 'px;--title-size:' + (size + 4) + 'px;--hero-size:' + (size + 6) + 'px;--display-size:' + (size + 12) + 'px;' });
   const tab = page.getTabBar && page.getTabBar(); if (tab && tab.refresh) tab.refresh();
-  if (page.inputLinesChanged) page.inputLinesChanged();
+  if (changed.readingStyle && page.inputLinesChanged) page.inputLinesChanged();
 }
 function readablePage(definition) {
   const result = Object.assign({}, definition, {
     data: Object.assign({ readingSize: 20, voiceControl: 'tap', readingStyle: '' }, definition.data),
     onLoad(...args) { apply(this); if (definition.onLoad) return definition.onLoad.apply(this, args); },
-    onShow(...args) { apply(this); if (definition.onShow) return definition.onShow.apply(this, args); },
+    onShow(...args) { this._navigationToken = null; apply(this); if (definition.onShow) return definition.onShow.apply(this, args); },
     chooseReadingSize() {
       wx.showActionSheet({ itemList: ['大字（20）', '更大（22）', '最大（24）'], success: result => this.setReadingSize({ currentTarget: { dataset: { size: SIZES[result.tapIndex] } } }) });
     },

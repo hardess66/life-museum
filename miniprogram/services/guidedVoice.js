@@ -1,8 +1,10 @@
+const { openPage } = require('../utils/navigation');
 const { getRecorderService, exists } = require('./audio');
 const { uid } = require('./repository');
 const { recordPermissionError } = require('./recordPermission');
 const { MAX_VOICE_SOURCES, voiceSources } = require('./guidance');
 const api = require('./apiClient');
+const { updateView } = require('../utils/view');
 
 const data = { voiceMode: false, voiceBusy: false, voiceRecording: false, voiceStarting: false, voiceSaving: false, voiceTranscribing: false, voiceCancel: false, voiceSeconds: 0, voiceClock: '00:00', voiceError: '', voiceHint: '', voicePending: null, voiceRetryAudio: false, voiceNeedSettings: false, voicePrivacy: false, voicePrivacyName: '小程序隐私保护指引', voiceDraftCount: 0, voiceBars: Array.from({ length: 27 }, (_, i) => ({ id: i, delay: (i % 7) * -110 })) };
 function y(event) { const touch = event && (event.touches && event.touches[0] || event.changedTouches && event.changedTouches[0]); return touch && Number(touch.clientY); }
@@ -21,7 +23,7 @@ const methods = {
       if (!this._active) return;
       try { this.assertContext(); } catch (e) { return; }
       const holding = !!this._voiceHold;
-      this.setData({ voiceBusy: !!(state.starting || state.recording || state.savingAudio), voiceStarting: !!state.starting, voiceRecording: !!state.recording && holding,
+      updateView(this, { voiceBusy: !!(state.starting || state.recording || state.savingAudio), voiceStarting: !!state.starting, voiceRecording: !!state.recording && holding,
         voiceSaving: !!state.savingAudio, voiceSeconds: state.seconds || 0, voiceClock: clock(state.seconds || 0), voiceRetryAudio: !!state.canRetryAudio, voiceNeedSettings: !!state.needSettings, voiceError: state.audioError || '' });
       if (!state.starting && !state.recording && !state.savingAudio && (state.record || state.audioError || state.cancelled)) {
         this._voiceHold = null; this.setData({ voiceCancel: false });
@@ -142,7 +144,7 @@ const methods = {
   inlineSource() {
     const sources = this.data.voicePending ? [this.data.voicePending.id] : this._draftSources || [];
     if (!sources.length || !this.flush(false)) return;
-    const open = id => wx.navigateTo({ url: '/pages/record-detail/index?id=' + id });
+    const open = id => openPage(this, { url: '/pages/record-detail/index?id=' + id });
     if (sources.length === 1) open(sources[0]);
     else wx.showActionSheet({ itemList: sources.map((id, i) => '回听原声 ' + (i + 1)), success: result => { if (this._active && sources[result.tapIndex]) open(sources[result.tapIndex]); } });
   },

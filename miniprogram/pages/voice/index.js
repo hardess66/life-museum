@@ -1,3 +1,4 @@
+const { openPage } = require('../../utils/navigation');
 const { readablePage } = require('../../services/reading');
 const { editorDefinition } = require('../../services/storyEditor');
 const { getRepository } = require('../../services/repository');
@@ -61,7 +62,7 @@ Page(readablePage(Object.assign({}, base, {
   async play() { if (this.data.playing) { this._player.stop(); return; } try { await this._player.play(this.data.record.audioPath); } catch (e) { this.setData({ audioError: e.message }); } },
   async rerecord() {
     const result = await modal({ title: '重新录制', content: '会打开一条新的语音记录，当前已保存的原声和文字继续保留。' });
-    if (result.confirm && this.flush(false)) wx.redirectTo({ url: '/pages/voice/index' });
+    if (result.confirm && this.flush(false)) openPage(this, { replace: true, url: '/pages/voice/index' });
   },
   async transcribe() {
     if (this.data.transcribing || this.data.extracting || !this.data.record.audioPath || this.data.record.originalTranscript !== null) return;

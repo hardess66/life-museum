@@ -42,7 +42,7 @@ Page(readablePage({
     finally { this.setData({ busy: false }); }
   },
   later() { if (this.persist()) { wx.navigateBack({ delta: 1, fail: () => wx.switchTab({ url: '/pages/life/index' }) }); } },
-  editRecord() { openRecord(this.data.record.id, this.data.record.sourceType); },
+  editRecord() { openRecord(this.data.record.id, this.data.record.sourceType, this); },
   museum() { wx.switchTab({ url: '/pages/museum/index' }); },
   onHide() { this.persist(); }, onUnload() { this.persist(); }
 }));

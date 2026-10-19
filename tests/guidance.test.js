@@ -1,3 +1,4 @@
+const { applyData } = require('./pageHarness');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { createRepository, setRepositoryFactory, initial } = require('../miniprogram/services/repository');
@@ -58,7 +59,7 @@ function pageSetup(t) {
   const { repo, storage } = setup(); setRepositoryFactory(() => repo);
   global.wx = { enableAlertBeforeUnload() {}, disableAlertBeforeUnload() {}, showToast() {}, navigateTo(options) { this.route = options.url; }, showModal(options) { options.success({ confirm: true }); } };
   let definition; global.Page = value => { definition = value; }; const path = require.resolve('../miniprogram/pages/guided/index'); delete require.cache[path]; require(path);
-  const make = query => { const p = { ...definition, data: copy(definition.data), setData(patch) { Object.assign(this.data, patch); } }; p.onLoad(query || {}); p.onShow(); return p; };
+  const make = query => { const p = { ...definition, data: copy(definition.data), setData(patch) { applyData(this.data, patch); } }; p.onLoad(query || {}); p.onShow(); return p; };
   const guide = api.guide, extract = api.extract;
   t.after(() => { setRepositoryFactory(null); api.guide = guide; api.extract = extract; delete global.wx; delete global.Page; });
   return { repo, storage, make };
@@ -181,4 +182,11 @@ test('语音转写草稿的来源经离线队列重放与重启恢复，发送�
   const replayed = journal.operations.reduce((state, operation) => applyOperation(state, operation).state, { ...initial(), person: context.person });
   const validated = validateSnapshot(replayed, context.personId), answer = validated.records.find(r => r.id === parent.id).guidance.messages[1];
   assert.deepEqual(answer.sourceRecordIds, [source.id]); assert.equal(validated.records.find(r => r.id === source.id).originalTranscript, '学校门口的大树。');
+});
+
+test('重读相同对话不重复刷新，完整原件留在逻辑层，整理仍使用完整正文', async t => {
+  const { make } = pageSetup(t), p = make(); p.editDraft({ detail: { value: '学校门口有一棵大树。' } }); await p.send(); p.reload();
+  assert.deepEqual(Object.keys(p.data.record).sort(), ['id', 'status']); assert.ok(p._record.guidance.messages.length);
+  const original = p.setData; let calls = 0; p.setData = function(patch) { calls++; original.call(this, patch); }; p.reload(); p.reload(); assert.equal(calls, 0);
+  api.extract = input => { assert.equal(input.text, '学校门口有一棵大树。'); return extraction(input); }; await p.organize(); assert.equal(p.data.preview.count, 1); p.cleanup();
 });

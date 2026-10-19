@@ -1,3 +1,4 @@
+const { applyData } = require('./pageHarness');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { createRepository, setRepositoryFactory } = require('../miniprogram/services/repository');
@@ -16,7 +17,7 @@ function setup(t) {
   const recorder = createRecorderService(platform, repo);
   global.wx = { getFileSystemManager: () => ({ access(options) { options.success(); } }), getPrivacySetting(options) { options.success({ needAuthorization: false }); }, authorize(options) { options.success(); }, enableAlertBeforeUnload() {}, disableAlertBeforeUnload() {}, hideKeyboard() {}, navigateTo(options) { this.route = options.url; } };
   let definition; global.Page = value => { definition = value; }; const path = require.resolve('../miniprogram/pages/guided/index'); delete require.cache[path]; require(path);
-  const make = query => { const p = { ...definition, data: copy(definition.data), setData(patch) { Object.assign(this.data, patch); }, _inlineRecorder: recorder }; p.onLoad(query || {}); p.onShow(); return p; };
+  const make = query => { const p = { ...definition, data: copy(definition.data), setData(patch) { applyData(this.data, patch); }, _inlineRecorder: recorder }; p.onLoad(query || {}); p.onShow(); return p; };
   const oldTranscribe = api.transcribe, oldGuide = api.guide;
   api.transcribe = () => { calls.transcribes++; return Object.assign(Promise.resolve({ text: '张老师常在大树下给我们讲题。' }), { abort() {} }); };
   api.guide = () => { calls.guides++; throw new Error('not enabled'); };

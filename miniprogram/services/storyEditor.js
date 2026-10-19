@@ -1,3 +1,4 @@
+const { openPage } = require('../utils/navigation');
 const { getRepository, emptyTime } = require('./repository');
 const api = require('./apiClient');
 const { guard, notify } = require('../utils/page');
@@ -50,7 +51,7 @@ function editorDefinition(sourceType) {
         if (!this.flush(false)) return;
         if (result.inputVersion !== record.inputVersion) throw new Error('整理结果关联的版本不正确，请重试');
         const batch = getRepository().storeBatch(record.id, record.inputVersion, record.currentText, result.events, false);
-        wx.navigateTo({ url: '/pages/confirm/index?id=' + batch.id });
+        openPage(this, { url: '/pages/confirm/index?id=' + batch.id });
       } catch (e) { if (this._active) this.setData({ error: e.message, canManualOrganize: true }); }
       finally { this._request = null; if (this._active) this.setData({ extracting: false }); }
     },
@@ -60,10 +61,10 @@ function editorDefinition(sourceType) {
       try {
         const candidate = { title: record.title || '一段待整理的记忆', type: '日常', time: emptyTime(), location: null, people: [], summary: record.currentText.slice(0, 1500), evidenceQuote: record.currentText, issues: ['此卡由你手动整理，请核对内容后确认。'], manual: true };
         const batch = getRepository().storeBatch(record.id, record.inputVersion, record.currentText, [candidate], false);
-        wx.navigateTo({ url: '/pages/confirm/index?id=' + batch.id });
+        openPage(this, { url: '/pages/confirm/index?id=' + batch.id });
       } catch (e) { this.setData({ error: e.message }); }
     },
-    detail() { if (!this.flush(false)) return; wx.navigateTo({ url: '/pages/record-detail/index?id=' + this._id }); },
+    detail() { if (!this.flush(false)) return; openPage(this, { url: '/pages/record-detail/index?id=' + this._id }); },
     leaveEditor() {
       const saved = this.flush(false);
       if (!saved && this._id) wx.showToast({ title: '保存失败，请返回重试', icon: 'none', duration: 3000 });

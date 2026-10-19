@@ -1,3 +1,4 @@
+const { openPage } = require('../../utils/navigation');
 const { readablePage } = require('../../services/reading');
 const { getRepository } = require('../../services/repository');
 const { createPlayer } = require('../../services/audio');
@@ -17,7 +18,7 @@ Page(readablePage({
     if (!result.confirm) return;
     try { getRepository().withdrawEvent(this._id); this.reload(); wx.showToast({ title: '已撤回待整理' }); } catch (e) { notify(e); }
   },
-  source() { wx.navigateTo({ url: '/pages/record-detail/index?id=' + this.data.event.recordId }); },
+  source() { openPage(this, { url: '/pages/record-detail/index?id=' + this.data.event.recordId }); },
   async play() { if (this.data.playing) { this._player.stop(); return; } try { await this._player.play(this.data.record.audioPath); } catch (e) { this.setData({ error: e.message }); } },
   cleanup() { this._active = false; if (this._player) { this._player.destroy(); this._player = null; } this.setData({ playing: false }); },
   onHide() { this.cleanup(); }, onUnload() { this.cleanup(); }
