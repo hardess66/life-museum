@@ -19,7 +19,7 @@ function libraryRecords(state) {
       statusLabel: draft ? '有未发送的文字' : done ? '已入馆' : validBatch && !batch.confirmedAt ? '待核对' : r.audioPath && r.originalTranscript === null ? '待转成文字' : '待整理',
       dateLabel: date.getFullYear() + '.' + (date.getMonth() + 1) + '.' + date.getDate(), isExample: r.isExample,
       openLabel: r.guidance && (!done || draft) ? '继续讲述' : r.guidanceParent && !used.has(r.id) ? '继续转写' : '查看记录',
-      url: r.guidance && (!done || draft) ? '/pages/guided/index?id=' + r.id : r.guidanceParent && !used.has(r.id) ? '/pages/guided/index?id=' + r.guidanceParent.recordId : '/pages/record-detail/index?id=' + r.id,
+      url: r.guidance && (!done || draft) ? '/pages/guided/index?id=' + r.id : r.guidanceParent && !used.has(r.id) ? '/pages/guided/index?id=' + r.guidanceParent.recordId + '&source=' + r.id : '/pages/record-detail/index?id=' + r.id,
       search: normalize([title, r.currentText, draft, r.originalText, r.originalTranscript].join(' ')) };
   });
 }

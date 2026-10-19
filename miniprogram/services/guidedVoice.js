@@ -39,10 +39,12 @@ const methods = {
     if (!this._id) return;
     const state = this._repo.read(), parent = state.records.find(r => r.id === this._id);
     const used = parent.guidance.messages.reduce((ids, message) => ids.concat(voiceSources(message)), []).concat(this._draftSources || []);
-    const pending = state.records.filter(r => r.guidanceParent && r.guidanceParent.recordId === this._id && r.audioPath && !used.includes(r.id)).sort((a, b) => b.createdAt - a.createdAt)[0];
+    const candidates = state.records.filter(r => r.guidanceParent && r.guidanceParent.recordId === this._id && r.audioPath && !used.includes(r.id)).sort((a, b) => b.createdAt - a.createdAt);
+    const pending = this._requestedVoiceId ? candidates.find(r => r.id === this._requestedVoiceId) : candidates[0];
+    if (this._requestedVoiceId && !pending) { this.setData({ voicePending: null, voiceError: '这段原声已处理，或不属于当前对话。请从记录页重新打开。' }); return; }
     this.setData({ voicePending: pending ? { id: pending.id, transcribed: pending.originalTranscript !== null } : null, voiceDraftCount: (this._draftSources || []).length });
     if (!this._inlineRecorder && wx.getRecorderManager) this._inlineRecorder = getRecorderService();
-    if (this._inlineRecorder) {
+    if (this._inlineRecorder && !this._requestedVoiceId) {
       const session = this._inlineRecorder.pendingSession(this._id);
       if (session) { this._voiceAutoTranscribe = false; this.bindInlineRecorder(session); }
     }
@@ -88,6 +90,7 @@ const methods = {
       this.assertContext();
       this._inlineRecorder = this._inlineRecorder || getRecorderService();
       const session = uid('speech'); this.bindInlineRecorder(session); this._voiceAutoTranscribe = true;
+      this._requestedVoiceId = null;
       this._voiceHold = hold; this._inlineRecorder.start(session, { parentId: this._id });
       hold.started = true;
     } catch (e) { if (this._active && this._voiceAttempt === hold) { this._voiceHold = null; this.setData({ voiceError: e.message, voiceNeedSettings: e.code === 'RECORD_AUTH_DENIED' }); } }
@@ -135,6 +138,7 @@ const methods = {
       if (!record.currentText.trim()) throw new Error('这段转写没有文字，可以回听原声后重新录制。');
       if (text.length > this.data.remaining) throw new Error('加上这段转写会超过文字上限，原声与转写已保留。请先处理当前文字，再重试放入。');
       this._draftSources = sources; this._draftDirty = true;
+      this._requestedVoiceId = null;
       this.setData({ draft: text, hasDraft: true, voiceMode: false, voicePending: null, voiceDraftCount: sources.length, voiceHint: '' });
       this.flushDraft(); this.afterLayout(() => { this.measureScroll(); if (this._followTail) this.scrollLatest(); });
     } catch (e) { if (this._active && epoch === this._voiceEpoch) this.setData({ voiceError: e.message, voicePending: record ? { id: record.id, transcribed: record.originalTranscript !== null } : this.data.voicePending, voiceHint: '原声已保留，可重试或回听' }); }
@@ -146,6 +150,7 @@ const methods = {
     if (!sources.length || !this.flush(false)) return;
     const open = id => openPage(this, { url: '/pages/record-detail/index?id=' + id });
     if (sources.length === 1) open(sources[0]);
+    else if (sources.length > 6) openPage(this, { url: '/pages/record-detail/index?id=' + this._id + '&sources=1' });
     else wx.showActionSheet({ itemList: sources.map((id, i) => '回听原声 ' + (i + 1)), success: result => { if (this._active && sources[result.tapIndex]) open(sources[result.tapIndex]); } });
   },
   agreeVoicePrivacy(event) {

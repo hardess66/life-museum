@@ -13,6 +13,7 @@ Page(readablePage(Object.assign({}, base, inlineVoice.methods, {
   data: Object.assign({}, base.data, inlineVoice.data, { draft: '', hasDraft: false, saveFailed: false, messages: [], topicLabel: '', smart: false, asking: false, notice: '', preview: null, scrollTarget: '', answerCount: 0, viewportHeight: 0, keyboardOpen: false, showJump: false }),
   onLoad(query) {
     this._active = true; this._epoch = 0; this._query = query || {};
+    this._requestedVoiceId = this._query.source || null;
     this._followTail = true;
     this.initialize();
   },

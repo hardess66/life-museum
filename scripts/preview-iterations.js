@@ -26,11 +26,30 @@ async function round2(mini) {
   const switches = await page.$$('.switcher button'); await switches[1].tap(); await page.waitFor(async () => (await page.data()).view === 'timeline'); assert.equal((await page.data()).undated.length, 24); await (await page.$('.load-more')).tap(); await page.waitFor(async () => !(await page.data()).hasMore); assert.equal((await page.data()).undated.length, 25);
   return { duplicateNavigation: '3 clicks, 1 page', unchangedChatReload: rendering, museumRows: [12, 24, 25] };
 }
+async function round3(mini) {
+  const fixture = await mini.evaluate(() => {
+    if (!getApp().globalData.previewRepo) throw new Error('只能在隔离项目运行'); getApp().resetPreview(); wx.setStorageSync('lifeMuseum.reading.v1', { size: 24, voiceControl: 'tap' });
+    const repo = getApp().globalData.previewRepo, p = repo.createGuidedRecord('school'); repo.appendGuidedAnswer(p.id, '张老师在大树下给我们讲题。', p.guidance.version); const sources = [];
+    for (let i = 0; i < 12; i++) { const r = repo.createRecord('voice', p.id); repo.attachAudio(r.id, 'cloud://isolated-preview/source-' + i, 2200); sources.push(r.id); }
+    return { parent: p.id, source: sources[0] };
+  });
+  await mini.reLaunch('/pages/guided/index?id=' + fixture.parent + '&source=' + fixture.source); let page = await mini.currentPage(); assert.equal((await page.data()).voicePending.id, fixture.source);
+  await mini.evaluate(async () => { getApp().setTranscriptionFailure(true); await getCurrentPages().slice(-1)[0].transcribeInline(); return true; }); assert.match((await page.data()).voiceError, /网络不可用/); assert.equal((await page.data()).voicePending.id, fixture.source); await mini.screenshot({ path: path.join(output, 'iteration3-voice-recovery.png') });
+  await mini.evaluate(async () => { getApp().setTranscriptionFailure(false); await getCurrentPages().slice(-1)[0].transcribeInline(); return true; }); assert.equal((await page.data()).voiceDraftCount, 1); assert.equal((await page.data()).answerCount, 1);
+  await (await page.$('textarea')).input('还记得那棵大树。'.repeat(80)); const height = (await page.data()).viewportHeight;
+  await mini.evaluate(() => { getCurrentPages().slice(-1)[0].keyboardChanged({ detail: { height: 260 } }); return true; }); await page.waitFor(200);
+  const shell = await page.$('.page'), composer = await page.$('.composer'), scroll = await page.$('.conversation-scroll'), send = await page.$('.send-button'); assert.ok(Number((await scroll.size()).height) > 40); assert.ok((await composer.offset()).top + Number((await composer.size()).height) <= (await shell.offset()).top + Number((await shell.size()).height) + 2); assert.ok((await send.offset()).top + Number((await send.size()).height) <= (await composer.offset()).top + Number((await composer.size()).height) + 2, '发送按钮应在输入区域内可见'); await mini.screenshot({ path: path.join(output, 'iteration3-keyboard-24.png') });
+  await mini.evaluate(() => { getCurrentPages().slice(-1)[0].keyboardChanged({ detail: { height: 0 } }); return true; }); await page.waitFor(350); assert.equal((await page.data()).viewportHeight, height);
+  await mini.navigateTo('/pages/record-detail/index?id=' + fixture.parent + '&sources=1'); page = await mini.currentPage(); assert.equal((await page.data()).hasDraft, true); assert.equal((await page.data()).sourceCount, 12); assert.equal((await page.data()).sources.length, 10); assert.equal((await page.data()).record.originalText, undefined); assert.equal((await page.data()).originalText, ''); await mini.screenshot({ path: path.join(output, 'iteration3-source-jump.png') });
+  await (await page.$('.original-toggle')).tap(); await page.waitFor(async () => (await page.data()).showOriginal); assert.equal((await page.data()).originalText, '张老师在大树下给我们讲题。'); await (await page.$('.original-toggle')).tap(); await page.waitFor(async () => !(await page.data()).showOriginal);
+  await (await page.$('.source-more')).tap(); await page.waitFor(async () => (await page.data()).sources.length === 12); assert.equal((await page.data()).hasMoreSources, false); await mini.pageScrollTo(0); await mini.screenshot({ path: path.join(output, 'iteration3-record-detail.png') });
+  return { selectedOriginal: fixture.source, failedTranscriptionRecoverable: true, sourceRows: [10, 12], originalOnDemand: true, largestFontKeyboard: 24 };
+}
 async function main() {
   const automator = require('../server/node_modules/miniprogram-automator'), round = process.argv.includes('--round1') ? 1 : process.argv.includes('--round2') ? 2 : 3;
   const file = path.join(output, 'iteration' + round + '-ui-result.json'); fs.writeFileSync(file, JSON.stringify({ passed: false, status: 'running' }));
   const mini = await automator.connect({ wsEndpoint: process.env.WECHAT_GUIDANCE_URL || 'ws://127.0.0.1:9430' }), errors = []; mini.on('exception', e => errors.push(e));
-  try { const detail = await (round === 1 ? round1 : round === 2 ? round2 : () => { throw new Error('本轮验证尚未定义'); })(mini); assert.equal(errors.length, 0); fs.writeFileSync(file, JSON.stringify({ passed: true, detail, runtimeExceptions: errors, realCloud: false, realAI: false, realMicrophone: false }, null, 2)); console.log('第' + round + '轮隔离模拟器验证通过。'); }
+  try { const detail = await (round === 1 ? round1 : round === 2 ? round2 : round3)(mini); assert.equal(errors.length, 0); fs.writeFileSync(file, JSON.stringify({ passed: true, detail, runtimeExceptions: errors, realCloud: false, realAI: false, realMicrophone: false }, null, 2)); console.log('第' + round + '轮隔离模拟器验证通过。'); }
   catch (e) { fs.writeFileSync(file, JSON.stringify({ passed: false, error: e.message, runtimeExceptions: errors }, null, 2)); throw e; }
   finally { mini.disconnect(); }
 }

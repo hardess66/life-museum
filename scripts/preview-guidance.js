@@ -20,6 +20,8 @@ App({ globalData: {}, onLaunch() { this.resetPreview(); }, resetPreview() {
   api.extract = input => Object.assign(Promise.resolve({ inputVersion: input.inputVersion, events: [{ title: '记忆里的张老师', summary: input.text, type: '求学', location: null, people: [], time: emptyTime(), evidenceQuote: input.text, issues: ['界面测试替身，请勿作为真实 AI 效果评估。'] }] }), { abort() {} });
   api.guide = input => Object.assign(Promise.resolve({ guidanceVersion: input.guidanceVersion, question: '张老师上课时，有没有一个让你一直记得的举动？' }), { abort() {} });
   api.transcribe = () => Object.assign(Promise.resolve({ text: '张老师常在校园的大树下，耐心地给我们讲数学题。' }), { abort() {} });
+}, setTranscriptionFailure(fail) {
+  api.transcribe = () => Object.assign(fail ? Promise.reject(new Error('网络不可用，请联网后重试')) : Promise.resolve({ text: '张老师常在校园的大树下，耐心地给我们讲数学题。' }), { abort() {} });
 }, installVoicePreview(page) {
   const repo = this.globalData.previewRepo; let listener, parentId, active = false;
   page._inlineRecorder = {

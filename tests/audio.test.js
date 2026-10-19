@@ -27,3 +27,9 @@ test('空录音不建立音频，打断请求停止，重复停止回调不重�
   h.service.start('voice'); h.callbacks.stop({ tempFilePath: 'temp', duration: 1000, fileSize: 100 }); h.callbacks.stop({ tempFilePath: 'temp', duration: 1000, fileSize: 100 }); await tick();
   assert.equal(h.saves.length, 1);
 });
+
+test('销毁后的播放器忽略迟到播放、结束与错误事件，不污染新页面', t => {
+  const callbacks = {}, changes = [], errors = [];
+  global.wx = { createInnerAudioContext: () => ({ onPlay(fn) { callbacks.play = fn; }, onStop(fn) { callbacks.stop = fn; }, onPause(fn) { callbacks.pause = fn; }, onEnded(fn) { callbacks.end = fn; }, onError(fn) { callbacks.error = fn; }, stop() { callbacks.stop(); }, destroy() {} }) }; t.after(() => delete global.wx);
+  const player = require('../miniprogram/services/audio').createPlayer(value => changes.push(value), error => errors.push(error)); callbacks.play(); assert.deepEqual(changes, [true]); player.destroy(); callbacks.play(); callbacks.end(); callbacks.error(); assert.deepEqual(changes, [true]); assert.equal(errors.length, 0);
+});

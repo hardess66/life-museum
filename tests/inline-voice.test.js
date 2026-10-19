@@ -150,3 +150,16 @@ test('旧授权回调在重新打开后返回，不能清掉新录音的操作�
   allow(); await old; assert.equal(p.data.voiceBusy, true); assert.equal(p.data.voiceRecording, true); assert.equal(p._voiceHold.kind, 'tap'); assert.equal(h.calls.starts.length, 1);
   p.cancelInline(); await h.stop(); assert.equal(h.calls.transcribes, 0); assert.equal(h.repo.read().records.length, 1);
 });
+
+test('从记录页恢复指定旧原声，不会误转写同一对话更新的另一段原声', t => {
+  const h = setup(t), parent = h.repo.createGuidedRecord('school'), first = h.repo.createRecord('voice', parent.id), second = h.repo.createRecord('voice', parent.id);
+  h.repo.attachAudio(first.id, 'cloud://first', 2000); h.repo.attachAudio(second.id, 'cloud://second', 2000);
+  const p = h.page({ id: parent.id, source: first.id }); assert.equal(p.data.voicePending.id, first.id);
+  const other = h.repo.createGuidedRecord('family'), foreign = h.page({ id: other.id, source: first.id }); assert.equal(foreign.data.voicePending, null); assert.match(foreign.data.voiceError, /不属于/);
+});
+
+test('多于六段原声使用可浏览的来源页，避免原生菜单数量限制', t => {
+  const h = setup(t), p = h.page(); const sources = [];
+  for (let i = 0; i < 7; i++) { const v = h.repo.createRecord('voice', p._id); h.repo.attachAudio(v.id, 'cloud://source-' + i, 2000); h.repo.applyTranscript(v.id, '学校门口的大树。', 'cloud://source-' + i, v.inputVersion); sources.push(v.id); }
+  h.repo.saveGuidedDraft(p._id, '学校门口的大树。', sources); p.reload(); wx.showActionSheet = () => assert.fail('不应打开超长菜单'); p.inlineSource(); assert.equal(wx.route, '/pages/record-detail/index?id=' + p._id + '&sources=1');
+});

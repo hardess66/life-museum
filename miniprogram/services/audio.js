@@ -4,8 +4,9 @@ function exists(path) { if (String(path).startsWith('cloud://')) return Promise.
 function createPlayer(onState, onError) {
   const player = wx.createInnerAudioContext();
   let disposed = false;
-  player.onPlay(() => onState(true)); player.onStop(() => onState(false)); player.onPause(() => onState(false)); player.onEnded(() => onState(false));
-  player.onError(() => { onState(false); onError(new Error('原声播放失败，请确认文件仍在本机并重试')); });
+  const state = playing => { if (!disposed) onState(playing); };
+  player.onPlay(() => state(true)); player.onStop(() => state(false)); player.onPause(() => state(false)); player.onEnded(() => state(false));
+  player.onError(() => { if (!disposed) { onState(false); onError(new Error('原声播放失败，请确认文件仍在本机并重试')); } });
   return { async play(path) { if (disposed) return; const playable = await require('./media').resolve(path); await exists(playable); if (disposed) return; player.src = playable; player.play(); }, stop() { if (!disposed) player.stop(); }, destroy() { if (disposed) return; disposed = true; player.stop(); player.destroy(); } };
 }
 // RecorderManager 官方接口没有 offStart/offStop。进程内仅注册一次，页面通过订阅/退订解除引用。
