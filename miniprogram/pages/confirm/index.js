@@ -1,6 +1,7 @@
+const { readablePage } = require('../../services/reading');
 const { getRepository, uid, emptyTime } = require('../../services/repository');
 const { guard, notify, modal, openRecord } = require('../../utils/page');
-Page({
+Page(readablePage({
   data: { person: null, batch: null, candidates: [], stale: false, busy: false, error: '', saved: '已保存在本机' },
   onLoad(q) { this._id = q.id; this.reload(); },
   reload() {
@@ -41,7 +42,7 @@ Page({
     finally { this.setData({ busy: false }); }
   },
   later() { if (this.persist()) { wx.navigateBack({ delta: 1, fail: () => wx.switchTab({ url: '/pages/life/index' }) }); } },
-  editRecord() { openRecord(this.data.record.id, this.data.record.sourceType); },
+  editRecord() { openRecord(this.data.record.id, this.data.record.sourceType, this); },
   museum() { wx.switchTab({ url: '/pages/museum/index' }); },
   onHide() { this.persist(); }, onUnload() { this.persist(); }
-});
+}));

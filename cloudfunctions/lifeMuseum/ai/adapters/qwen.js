@@ -4,6 +4,7 @@ const { zodResponseFormat } = require('openai/helpers/zod');
 const { Envelope, validateOutput } = require('../schema');
 const { AppError } = require('../errors');
 const prompt = require('../prompt');
+const { GuideInput, GuideReply, GUIDE_PROMPT, validateGuideReply } = require('../guide');
 const AUDIO_MIME = { '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.webm': 'audio/webm' };
 const MAX_ENCODED_AUDIO_BYTES = 10 * 1024 * 1024;
 
@@ -19,6 +20,22 @@ function createAdapter(env = process.env) {
   return {
     configured: !!client,
     capabilities: { transcribe: !!client, extract: !!client },
+    async guide(input) {
+      needClient();
+      const data = GuideInput.parse(input);
+      let result;
+      try {
+        result = await client.chat.completions.parse({ model: textModel,
+          messages: [{ role: 'system', content: GUIDE_PROMPT }, { role: 'user', content: JSON.stringify(data) }],
+          response_format: zodResponseFormat(GuideReply, 'memory_question'), enable_thinking: false, stream: false, max_completion_tokens: 400 });
+      } catch (e) {
+        if (e instanceof LengthFinishReasonError || e instanceof ContentFilterFinishReasonError || ['SyntaxError', 'ZodError'].includes(e.name)) throw new AppError('INVALID_AI_OUTPUT', '这次追问不完整，可以继续使用基础引导', 502);
+        throw e;
+      }
+      const choice = result.choices && result.choices[0];
+      if (!choice || choice.finish_reason !== 'stop' || !choice.message || choice.message.refusal || !choice.message.parsed) throw new AppError('AI_INCOMPLETE', '智能追问暂不可用，讲述仍保留', 502);
+      return validateGuideReply(choice.message.parsed);
+    },
     async transcribeAudio(file) {
       needClient();
       const mime = AUDIO_MIME[require('node:path').extname(file.originalname).toLowerCase()];

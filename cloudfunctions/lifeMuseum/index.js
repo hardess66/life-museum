@@ -22,6 +22,8 @@ const media = {
   async download(fileID) { return (await cloud.downloadFile({ fileID })).fileContent; },
   async url(fileID) { const r = await cloud.getTempFileURL({ fileList: [{ fileID, maxAge: 600 }] }); const item = r.fileList[0]; if (!item || item.status !== 0 || !item.tempFileURL) throw new Error('asset url failed'); return item.tempFileURL; }
 };
+ai.guide = input => adapter.guide(input);
+ai.guideVersion = 'life-guide-v1:' + (process.env.AI_TEXT_MODEL || 'qwen3.7-flash');
 const service = createService(createStore(cloud.database()), media, ai);
 const SAFE_CODES = new Set(['AI_PROCESSING', 'AUTH_CHANGED', 'INVALID_SNAPSHOT', 'IMPORT_TARGET_USED', 'EMPTY_AUDIO', 'LOGIN_REQUIRED', 'VALIDATION_ERROR', 'FORBIDDEN', 'NOT_FOUND', 'INVALID_OPERATION', 'PERSON_SIZE_LIMIT', 'CONFLICT', 'NODE_LIMIT', 'INVALID_ASSET', 'INVALID_AUDIO', 'STALE_INPUT', 'ALREADY_CONFIRMED', 'EMPTY_SELECTION', 'REPLACE_REQUIRED', 'NO_PERSON', 'EMPTY_RECORD', 'AUDIO_EXISTS', 'TRANSCRIPT_EXISTS', 'EMPTY_TRANSCRIPT', 'TEXT_TOO_LONG', 'OPERATION_REUSED', 'AI_DAILY_LIMIT', 'CLOUD_DATA_ERROR', 'FAMILY_LIMIT', 'PERSON_LIMIT']);
 exports.main = async event => {

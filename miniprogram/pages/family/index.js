@@ -1,7 +1,9 @@
+const { openPage } = require('../../utils/navigation');
+const { readablePage } = require('../../services/reading');
 const account = require('../../services/account');
 const { uid } = require('../../services/repository');
 const { modal } = require('../../utils/page');
-Page({
+Page(readablePage({
   data: { families: [], family: null, name: '', creating: false, showCreate: false, error: '', loading: false, switching: '', hasLegacy: false },
   onShow() { this.reload(); },
   async reload() {
@@ -21,14 +23,14 @@ Page({
     catch (e) { this.setData({ error: e.message }); }
     finally { this.setData({ creating: false }); }
   },
-  add() { if (this.data.family) wx.navigateTo({ url: '/pages/profile/index?create=1&familyId=' + this.data.family.id }); },
+  add() { if (this.data.family) openPage(this, { url: '/pages/profile/index?create=1&familyId=' + this.data.family.id }); },
   async choose(e) {
     if (this.data.switching) return; const id = e.currentTarget.dataset.id; this.setData({ switching: id, error: '' });
     try { await account.select(this.data.family.id, id); wx.switchTab({ url: '/pages/life/index' }); }
     catch (e) { this.setData({ error: e.message }); }
     finally { this.setData({ switching: '' }); }
   },
-  importLegacy() { if (this.data.family) wx.navigateTo({ url: '/pages/sync/index?familyId=' + this.data.family.id }); },
+  importLegacy() { if (this.data.family) openPage(this, { url: '/pages/sync/index?familyId=' + this.data.family.id }); },
   mine() { wx.switchTab({ url: '/pages/mine/index' }); },
   async logout() { const r = await modal({ title: '退出登录？', content: '本机草稿按账号隔离保留，下次登录可继续。' }); if (r.confirm) { account.logout(); wx.reLaunch({ url: '/pages/login/index' }); } }
-});
+}));

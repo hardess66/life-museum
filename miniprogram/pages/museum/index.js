@@ -1,13 +1,17 @@
-const { getRepository } = require('../../services/repository');
-const { guard, notify, openRecord } = require('../../utils/page');
+const { readablePage } = require('../../services/reading');
+const { openPage } = require('../../utils/navigation');
+const { guard, openRecord } = require('../../utils/page');
 const { groupEvents } = require('../../utils/events');
-Page({
-  data: { person: null, museum: null, view: 'exhibit', dated: [], undated: [], museumName: '', error: '' },
+const { previewEvents, updateView } = require('../../utils/presentation');
+Page(readablePage({
+  data: { person: null, view: 'exhibit', dated: [], undated: [], count: 0, hasMore: false, error: '' },
   onShow() { this.reload(); },
-  reload() { try { const s = guard(); if (!s) return; const events = s.events.filter(e => e.status === 'confirmed' && s.museum && e.museumId === s.museum.id); this.setData(Object.assign({ person: s.person, museum: s.museum, count: events.length, museumName: s.museum ? s.museum.name : s.person.name + '的人生博物馆', error: '' }, groupEvents(events))); } catch (e) { this.setData({ error: e.message }); } },
-  name(e) { this.setData({ museumName: e.detail.value }); },
-  create() { try { getRepository().createMuseum(this.data.museumName); this.reload(); wx.showToast({ title: '博物馆已创建' }); } catch (e) { notify(e); } },
-  toggle(e) { this.setData({ view: e.currentTarget.dataset.view }); },
-  write() { openRecord(null, 'text'); }, speak() { openRecord(null, 'voice'); },
-  detail(e) { wx.navigateTo({ url: '/pages/event-detail/index?id=' + e.currentTarget.dataset.id }); }
-});
+  reload() { try { const s = guard(); if (!s) return; if (this._personId !== s.person.id) { this._personId = s.person.id; this._limit = 12; } const events = s.events.filter(e => e.status === 'confirmed'), grouped = groupEvents(events); this._dated = previewEvents(grouped.dated); this._undated = previewEvents(grouped.undated); updateView(this, { person: { id: s.person.id, name: s.person.name }, count: events.length, error: '' }); this.render(); } catch (e) { this.setData({ error: e.message }); } },
+  render() { const limit = this._limit || 12, dated = this._dated || [], undated = this._undated || []; updateView(this, { dated: dated.slice(0,limit), undated: undated.slice(0,Math.max(0,limit-dated.length)), hasMore: dated.length + undated.length > limit }); },
+  more() { this._limit = (this._limit || 12) + 12; this.render(); },
+  onReachBottom() { if (this.data.hasMore) this.more(); },
+  toggle(e) { const view = e.currentTarget.dataset.view; if (view !== this.data.view) this.setData({ view }); },
+  write() { openRecord(null, 'text', this); }, speak() { openRecord(null, 'voice', this); },
+  begin() { openPage(this, { url: '/pages/guided/index?input=voice' }); },
+  detail(e) { openPage(this, { url: '/pages/event-detail/index?id=' + e.currentTarget.dataset.id }); }
+}));

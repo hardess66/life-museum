@@ -1,4 +1,5 @@
 const { validateEvent, emptyTime } = require('../utils/events');
+const { topicFor, userText, MAX_MESSAGES, MAX_VOICE_SOURCES, voiceSources } = require('./guidance');
 const KEY = 'life-museum.snapshot.v1';
 const clone = x => JSON.parse(JSON.stringify(x));
 const uid = prefix => prefix + '_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 10);
@@ -22,6 +23,13 @@ function createRepository(storage, options = {}) {
   }
   const recordIn = (s, id) => { const r = s.records.find(x => x.id === id); if (!r) error('NOT_FOUND', '记录不存在'); return r; };
   const batchIn = (s, id) => { const b = s.batches.find(x => x.id === id); if (!b) error('NOT_FOUND', '整理批次不存在'); return b; };
+  function validateVoiceSources(s, parent, ids) {
+    if (!Array.isArray(ids) || ids.length > MAX_VOICE_SOURCES || new Set(ids).size !== ids.length) error('VALIDATION_ERROR', '每条回答最多关联 10 段原声，请先发送当前回答');
+    ids.forEach(id => {
+      const source = recordIn(s, id);
+      if (source.personId !== parent.personId || source.sourceType !== 'voice' || !source.audioPath || !source.originalTranscript || !source.guidanceParent || source.guidanceParent.recordId !== parent.id) error('STALE_INPUT', '原声不属于当前对话，请重新打开后继续');
+    });
+  }
   function assertCurrent(s, b) {
     const r = recordIn(s, b.recordId);
     if (r.inputVersion !== b.inputVersion || r.currentText !== b.inputTextSnapshot) error('STALE_INPUT', '内容已修改，请重新提取');
@@ -51,12 +59,73 @@ function createRepository(storage, options = {}) {
         return s.person;
       });
     },
-    createRecord(sourceType) {
+    createRecord(sourceType, guidanceParentId) {
       return transaction(s => {
         if (!s.person) error('NO_PERSON', '请先建立人物档案');
         if (!['text', 'voice'].includes(sourceType)) error('VALIDATION_ERROR', '记录类型不正确');
         const r = { id: uid('record'), personId: s.person.id, sourceType, title: '', originalText: null, originalTranscript: null, currentText: '', inputVersion: 1, audioPath: null, audioDuration: 0, status: 'draft', isExample: false, createdAt: Date.now(), updatedAt: Date.now(), savedAt: null };
+        if (guidanceParentId) {
+          const parent = recordIn(s, guidanceParentId);
+          if (sourceType !== 'voice' || !parent.guidance || parent.personId !== r.personId) error('VALIDATION_ERROR', '语音回答所属的对话不正确');
+          r.guidanceParent = { recordId: parent.id, version: parent.guidance.version };
+        }
         s.records.unshift(r); return r;
+      });
+    },
+    createGuidedRecord(topicId) {
+      return transaction(s => {
+        if (!s.person) error('NO_PERSON', '请先建立人物档案');
+        const topic = topicFor(topicId), now = Date.now();
+        const r = { id: uid('record'), personId: s.person.id, sourceType: 'text', title: topic.label + '里的记忆', originalText: null, originalTranscript: null, currentText: '', inputVersion: 1, audioPath: null, audioDuration: 0, status: 'draft', isExample: false, createdAt: now, updatedAt: now, savedAt: null,
+          guidance: { topic: topic.id, version: 1, smart: false, draft: '', messages: [{ id: uid('message'), role: 'assistant', content: topic.opening, kind: 'basic' }] } };
+        s.records.unshift(r); return r;
+      });
+    },
+    saveGuidedDraft(id, text, sourceRecordIds) {
+      return transaction(s => {
+        const r = recordIn(s, id);
+        if (!r.guidance || typeof text !== 'string' || text.length > 10000) error('VALIDATION_ERROR', '回答最多 10000 字');
+        const sources = text.trim() ? (sourceRecordIds === undefined ? r.guidance.draftSourceRecordIds || [] : sourceRecordIds) : [];
+        validateVoiceSources(s, r, sources);
+        r.guidance.draft = text; r.guidance.draftSourceRecordIds = sources.slice(); r.updatedAt = Date.now(); return r;
+      });
+    },
+    setGuidedSmart(id, enabled) {
+      return transaction(s => { const r = recordIn(s, id); if (!r.guidance || typeof enabled !== 'boolean') error('VALIDATION_ERROR', '引导设置不正确'); r.guidance.smart = enabled; return r; });
+    },
+    appendGuidedAnswer(id, text, version, sourceRecordId) {
+      return transaction(s => {
+        const r = recordIn(s, id), g = r.guidance;
+        if (!g) error('VALIDATION_ERROR', '这不是一条引导记录');
+        if (sourceRecordId && !Array.isArray(sourceRecordId) && g.messages.some(m => voiceSources(m).includes(sourceRecordId))) return r;
+        if (g.version !== version) error('STALE_INPUT', '对话已变化，请重新打开后继续');
+        if (typeof text !== 'string' || !text.trim()) error('EMPTY_RECORD', '先讲一句你想留下的话');
+        if (g.messages.length >= MAX_MESSAGES) error('TEXT_TOO_LONG', '这一段聊得很充实了，请先整理，或另开一段故事');
+        const sources = Array.isArray(sourceRecordId) ? sourceRecordId : sourceRecordId ? null : g.draftSourceRecordIds || [];
+        if (sources) {
+          validateVoiceSources(s, r, sources);
+          if (sources.length && g.messages.some(m => voiceSources(m).some(source => sources.includes(source)))) error('STALE_INPUT', '这段原声已加入对话，请重新打开后继续');
+        } else if (sourceRecordId) {
+          const source = recordIn(s, sourceRecordId);
+          if (source.personId !== r.personId || source.sourceType !== 'voice' || !source.audioPath || source.currentText !== text) error('STALE_INPUT', '原声或转写已变化，请核对后再加入回答');
+        }
+        const answer = { id: uid('message'), role: 'user', content: text.trim() };
+        if (sources && sources.length) answer.sourceRecordIds = sources.slice();
+        else if (sourceRecordId && !Array.isArray(sourceRecordId)) answer.sourceRecordId = sourceRecordId;
+        const combined = userText(g.messages.concat(answer));
+        if (combined.length > 10000) error('TEXT_TOO_LONG', '这段讲述已接近 10000 字，请先整理，再另开一段故事');
+        g.messages.push(answer); g.version++; g.draft = ''; g.draftSourceRecordIds = [];
+        r.currentText = combined; r.inputVersion++; r.originalText = r.originalText === null ? answer.content : r.originalText;
+        r.savedAt = r.savedAt || Date.now(); r.updatedAt = Date.now(); refreshStatus(s, r); return r;
+      });
+    },
+    appendGuidedQuestion(id, question, version, kind) {
+      return transaction(s => {
+        const r = recordIn(s, id), g = r.guidance;
+        if (!g || g.version !== version) error('STALE_INPUT', '对话已变化，未加入过期的追问');
+        if (typeof question !== 'string' || !question.trim() || question.length > 240 || !['basic', 'ai'].includes(kind)) error('VALIDATION_ERROR', '追问内容不正确');
+        if (g.messages.length >= MAX_MESSAGES) error('TEXT_TOO_LONG', '请先整理这一段故事，再开始新的讲述');
+        g.messages.push({ id: uid('message'), role: 'assistant', content: question.trim(), kind }); g.version++; r.updatedAt = Date.now(); return r;
       });
     },
     saveRecord(id, patch, explicit) {

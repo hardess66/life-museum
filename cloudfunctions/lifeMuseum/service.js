@@ -3,6 +3,7 @@ const zlib = require('node:zlib');
 const { validateSnapshot } = require('./snapshot');
 const { applyOperation, clone, failure } = require('./shared/services/operations');
 const { initial } = require('./shared/services/repository');
+const { GuideInput, validateGuideReply } = require('./ai/guide');
 const hash = text => crypto.createHash('sha256').update(text).digest('hex');
 const id = (prefix, value) => prefix + '_' + hash(value).slice(0, 40);
 const validId = value => typeof value === 'string' && /^[a-zA-Z0-9_-]{8,100}$/.test(value);
@@ -169,6 +170,17 @@ function createService(store, media, ai) {
     const cacheId = id('ai', head.id + ':' + record.id + ':' + hash(JSON.stringify(input)) + ':' + (ai.extractVersion || ai.version));
     return cachedAI(userId, head.id, cacheId, async () => ({ events: await ai.extract(input), inputVersion: input.inputVersion }));
   }
+  async function guide(userId, data) {
+    const { head, member } = await access(userId, data.personId);
+    if (member.role === 'viewer') failure('FORBIDDEN', '此账号只有查看权限');
+    const state = await stateFor(head), record = state.records.find(r => r.id === data.recordId);
+    if (!record || !record.guidance || record.guidance.version !== data.guidanceVersion) failure('STALE_INPUT', '对话已变化，请同步后继续');
+    if (!record.guidance.smart) failure('VALIDATION_ERROR', '请先开启这段讲述的智能追问');
+    if (!ai.guide) failure('NOT_FOUND', '智能追问尚未部署，可以继续使用基础引导');
+    const input = GuideInput.parse({ person: { name: state.person.name, birthYear: state.person.birthYear, bio: state.person.bio }, topic: record.guidance.topic, guidanceVersion: record.guidance.version, messages: record.guidance.messages.map(m => ({ role: m.role, content: m.content })) });
+    const cacheId = id('guide', head.id + ':' + record.id + ':' + hash(JSON.stringify(input)) + ':' + (ai.guideVersion || ai.version));
+    return cachedAI(userId, head.id, cacheId, async () => ({ ...validateGuideReply(await ai.guide(input)), guidanceVersion: input.guidanceVersion }));
+  }
   async function cachedAI(userId, personId, cacheId, work) {
     const token = crypto.randomBytes(16).toString('hex');
     const cached = await store.transaction(async tx => {
@@ -284,6 +296,7 @@ function createService(store, media, ai) {
     if (data.action === 'finalizeAsset') return finalizeAsset(userId, data);
     if (data.action === 'assetURL') { const asset = await authorizedAsset(userId, data.assetId); return { url: await media.url(asset.fileID), fileID: asset.fileID, size: asset.size }; }
     if (data.action === 'extract') return extract(userId, data);
+    if (data.action === 'guide') return guide(userId, data);
     if (data.action === 'transcribe') {
       const asset = await authorizedAsset(userId, data.assetId), cacheId = id('asr', asset.id + ':' + asset.sha256 + ':' + ai.version);
       return cachedAI(userId, asset.personId, cacheId, async () => ({ text: await ai.transcribe(await media.download(asset.fileID)) }));

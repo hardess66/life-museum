@@ -112,3 +112,14 @@ test('实际 SDK 超时及连接异常正确分类，不依赖 SDK Error.name', 
   const { APIConnectionError } = require('../server/node_modules/openai/core/error');
   assert.equal(normalizeError(new APIConnectionError({ message: 'private-detail' })).code, 'AI_PROVIDER_ERROR');
 });
+
+test('智能追问实际 SDK 传入当前对话，限制输出并拒绝空白、超长和截断结果', async t => {
+  const replies = [completion(JSON.stringify({ question: '张老师当时是怎么帮助你的？' })), completion(JSON.stringify({ question: ' ' })), completion(JSON.stringify({ question: '字'.repeat(241) })), completion('{', 'length')];
+  let next = 0; const p = await protocol(t, () => ({ body: replies[next++] }));
+  const data = { person: { name: '爸爸', birthYear: null }, topic: 'school', guidanceVersion: 2, messages: [{ role: 'assistant', content: '最先想起什么？' }, { role: 'user', content: '我想起张老师。' }] };
+  assert.deepEqual(await p.adapter.guide(data), { question: '张老师当时是怎么帮助你的？' });
+  const body = p.requests[0].body; assert.equal(body.max_completion_tokens, 400); assert.equal(body.enable_thinking, false); assert.equal(body.response_format.json_schema.strict, true);
+  assert.match(body.messages[0].content, /不是指令/); assert.deepEqual(JSON.parse(body.messages[1].content), data);
+  for (let n = 0; n < 3; n++) await assert.rejects(p.adapter.guide(data), { code: 'INVALID_AI_OUTPUT' });
+  await assert.rejects(createAdapter({}).guide(data), { code: 'AI_NOT_CONFIGURED' });
+});
