@@ -1,9 +1,10 @@
+const { readablePage } = require('../../services/reading');
 const account = require('../../services/account');
 const cloud = require('../../services/cloudClient');
 const { uid } = require('../../services/repository');
 const { modal } = require('../../utils/page');
 const fmt = n => n ? new Date(n).toLocaleString() : '尚未完成';
-Page({
+Page(readablePage({
   data: { person: null, status: {}, busy: false, error: '', versions: [], backups: [], hasLegacy: false, familyId: null },
   onLoad(q) { this._familyId = q.familyId; },
   onShow() { if (!account.snapshot()) { wx.reLaunch({ url: '/pages/login/index' }); return; } this.render(); this._unsubscribe = account.subscribe(() => this.render()); },
@@ -18,4 +19,4 @@ Page({
   async migrate() { const r = await modal({ title: '导入旧版本机资料', content: '将原来的故事、原声和节点导入当前家族中的一个新人物。请确认这些资料属于你；原本机数据会继续保留。失败后可重试，不会重复创建。' }); if (r.confirm) return this.work(async () => { await require('../../services/migration').migrate(this.data.familyId); wx.showToast({ title: '已迁移并同步', icon: 'success' }); }); },
   export(e) { return this.work(async () => { const legacy = e && e.currentTarget.dataset.legacy; const value = legacy ? { legacy: account.legacy() } : this._repo ? this._repo.journal() : { legacy: account.legacy() }; const vault = account.getVault(); if (value.archives) value.conflictArchives = value.archives.map(x => ({ ...x, data: vault.read(x.scope) })); const path = wx.env.USER_DATA_PATH + '/life-export-' + Date.now() + '.json'; wx.getFileSystemManager().writeFileSync(path, JSON.stringify(value, null, 2), 'utf8'); if (!wx.shareFileMessage) throw new Error('当前微信版本不支持文件分享，请更新微信；导出文件已保存在本机'); await wx.shareFileMessage({ filePath: path, fileName: '人生博物馆资料.json' }); }); },
   family() { wx.navigateTo({ url: '/pages/family/index' }); }
-});
+}));

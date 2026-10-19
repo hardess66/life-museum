@@ -1,1 +1,1 @@
-.evidence{border-left:4rpx solid #ddd;padding:22rpx;background:#f7f7f7;font-size:31rpx}.source-snapshot{font-size:28rpx;color:#888;margin-top:18rpx}
+.evidence{border-left:4rpx solid #ddd;padding:22rpx;background:#edf0f4;font-size:var(--small-size)}.source-snapshot{font-size:var(--small-size);color:#59636f;margin-top:18rpx}

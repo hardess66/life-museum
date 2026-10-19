@@ -1,5 +1,5 @@
-<view class="page login-page">
-  <view class="eyebrow">LIFE MUSEUM · 家人的记忆</view>
+<view class="page login-page" style="{{readingStyle}}">
+  <view class="eyebrow">家人的记忆</view>
   <view class="memory-mark"><view class="ring ring-one"></view><view class="ring ring-two"></view><view class="ring ring-three"></view><text>家</text></view>
   <view class="heading">把一家人的故事，<text>
 </text>留在一起。</view>

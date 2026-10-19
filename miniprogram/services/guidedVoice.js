@@ -45,11 +45,27 @@ const methods = {
       if (session) { this._voiceAutoTranscribe = false; this.bindInlineRecorder(session); }
     }
   },
-  async holdStart(event) {
+  holdStart(event) { return this.startInline(event, 'hold'); },
+  tapRecord() {
+    const interaction = this._voiceHold;
+    if (interaction && interaction.kind === 'tap') {
+      if (interaction.started) { this._voiceHold = null; this.setData({ voiceRecording: false, voiceSaving: true }); this._inlineRecorder.stop(this._voiceSession, false); }
+      return;
+    }
+    return this.startInline(null, 'tap');
+  },
+  cancelInline() {
+    const interaction = this._voiceHold;
+    if (!interaction) return;
+    interaction.cancel = true; this._voiceHold = null; this._voiceAutoTranscribe = false;
+    if (interaction.started && this._inlineRecorder) this._inlineRecorder.cancel(this._voiceSession);
+    this.setData({ voiceRecording: false, voiceCancel: false, voiceHint: '已取消，这段语音不会转写' });
+  },
+  async startInline(event, kind) {
     if (!this.data.voiceMode || this.data.asking || this.data.extracting || this.data.voiceBusy || this.data.voiceRetryAudio || this.data.voicePrivacy) return;
     if ((this._draftSources || []).length >= MAX_VOICE_SOURCES) { this.setData({ voiceError: '当前回答已有 10 段语音，请先发送，再继续说。' }); return; }
     if (!this.flush(false)) return;
-    const hold = { y: y(event), cancel: false }; this._voiceHold = hold; this._voiceAutoTranscribe = false;
+    const hold = { y: y(event), cancel: false, kind }; this._voiceHold = hold; this._voiceAttempt = hold; this._voiceAutoTranscribe = false;
     this.setData({ voiceBusy: true, voiceStarting: true, voiceError: '', voiceHint: '', voiceNeedSettings: false, voiceCancel: false });
     try {
       if (wx.getPrivacySetting) {
@@ -62,7 +78,7 @@ const methods = {
         if (!this._active || this._voiceHold !== hold) return;
         if (!setting.authSetting || !setting.authSetting['scope.record']) {
           await new Promise((resolve, reject) => wx.authorize({ scope: 'scope.record', success: resolve, fail: e => reject(recordPermissionError(e)) }));
-          if (this._active) this.setData({ voiceHint: '麦克风已授权，请重新按住说话' });
+          if (this._active && this._voiceHold === hold) this.setData({ voiceHint: kind === 'tap' ? '麦克风已授权，请点击开始说话' : '麦克风已授权，请重新按住说话' });
           return;
         }
       } else await new Promise((resolve, reject) => wx.authorize({ scope: 'scope.record', success: resolve, fail: e => reject(recordPermissionError(e)) }));
@@ -72,22 +88,23 @@ const methods = {
       const session = uid('speech'); this.bindInlineRecorder(session); this._voiceAutoTranscribe = true;
       this._voiceHold = hold; this._inlineRecorder.start(session, { parentId: this._id });
       hold.started = true;
-    } catch (e) { if (this._active) { this._voiceHold = null; this.setData({ voiceError: e.message, voiceNeedSettings: e.code === 'RECORD_AUTH_DENIED' }); } }
-    finally { if (this._active && !hold.started) { this._voiceHold = null; this.setData({ voiceBusy: false, voiceStarting: false }); } }
+    } catch (e) { if (this._active && this._voiceAttempt === hold) { this._voiceHold = null; this.setData({ voiceError: e.message, voiceNeedSettings: e.code === 'RECORD_AUTH_DENIED' }); } }
+    finally { if (this._active && !hold.started && this._voiceAttempt === hold) { this._voiceHold = null; this.setData({ voiceBusy: false, voiceStarting: false }); } }
   },
   holdMove(event) {
-    if (!this._voiceHold) return;
+    if (!this._voiceHold || this._voiceHold.kind !== 'hold') return;
     const current = y(event), start = this._voiceHold.y;
     const cancel = Number.isFinite(current) && Number.isFinite(start) && start - current > 60;
     this._voiceHold.cancel = cancel;
     if (this.data.voiceCancel !== cancel) this.setData({ voiceCancel: cancel });
   },
   holdEnd() {
+    if (this._voiceHold && this._voiceHold.kind !== 'hold') return;
     const hold = this._voiceHold; this._voiceHold = null;
     if (!hold) return;
     if (hold.started && this._inlineRecorder) {
       if (hold.cancel) { this._voiceAutoTranscribe = false; this._inlineRecorder.cancel(this._voiceSession); }
-      else this._inlineRecorder.stop(this._voiceSession, false);
+      else { this.setData({ voiceSaving: true }); this._inlineRecorder.stop(this._voiceSession, false); }
     } else { this.setData({ voiceHint: '准备好后，再按住说话', voiceCancel: false }); }
     this.setData({ voiceRecording: false });
   },
@@ -131,13 +148,13 @@ const methods = {
   },
   agreeVoicePrivacy(event) {
     if (/fail|deny|cancel/i.test(event.detail && event.detail.errMsg || '')) { this.setData({ voiceError: '隐私同意未完成，可以继续打字。' }); return; }
-    this.setData({ voicePrivacy: false, voiceHint: '已同意，请重新按住说话' });
+    this.setData({ voicePrivacy: false, voiceHint: this.data.voiceControl === 'hold' ? '已同意，请重新按住说话' : '已同意，请点击开始说话' });
   },
   rejectVoicePrivacy() { this.setData({ voicePrivacy: false, voiceError: '未同意录音所需隐私授权，可以继续打字。' }); },
   voiceContract() { wx.openPrivacyContract({ fail: () => this.setData({ voiceError: '隐私指引暂无法打开，请稍后重试。' }) }); },
-  voiceSettings() { wx.openSetting({ success: result => { if (this._active) this.setData({ voiceNeedSettings: !result.authSetting['scope.record'], voiceError: result.authSetting['scope.record'] ? '' : '麦克风仍未授权，可以继续打字。', voiceHint: result.authSetting['scope.record'] ? '授权成功，请重新按住说话' : '' }); } }); },
+  voiceSettings() { wx.openSetting({ success: result => { if (this._active) this.setData({ voiceNeedSettings: !result.authSetting['scope.record'], voiceError: result.authSetting['scope.record'] ? '' : '麦克风仍未授权，可以继续打字。', voiceHint: result.authSetting['scope.record'] ? '授权成功，请重新开始说话' : '' }); } }); },
   cleanupInlineVoice() {
-    this._voiceEpoch = (this._voiceEpoch || 0) + 1; this._voiceAutoTranscribe = false; this._voiceHold = null;
+    this._voiceEpoch = (this._voiceEpoch || 0) + 1; this._voiceAutoTranscribe = false; this._voiceHold = null; this._voiceAttempt = null;
     if (this._inlineTranscription) { this._inlineTranscription.abort(); this._inlineTranscription = null; }
     if (this._inlineRecorder && this._voiceSession) this._inlineRecorder.stop(this._voiceSession, true);
     if (this._voiceUnsubscribe) { this._voiceUnsubscribe(); this._voiceUnsubscribe = null; }

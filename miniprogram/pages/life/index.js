@@ -1,9 +1,10 @@
+const { readablePage } = require('../../services/reading');
 const { guard, openRecord } = require('../../utils/page');
 const { groupEvents } = require('../../utils/events');
 const account = require('../../services/account');
 const { TOPICS, latestGuided, topicFor } = require('../../services/guidance');
-Page({
-  data: { person: null, count: 0, dated: [], undated: [], error: '', topics: TOPICS, resume: null },
+Page(readablePage({
+  data: { person: null, count: 0, dated: [], undated: [], error: '', topics: TOPICS, resume: null, showTopics: false },
   onShow() { this.reload(); this._unsubscribe = account.subscribe(() => this.reload()); try { account.getRepository().sync().catch(() => {}); } catch (e) {} },
   onHide() { if (this._unsubscribe) this._unsubscribe(); this._unsubscribe = null; },
   reload() {
@@ -16,7 +17,8 @@ Page({
       this.setData(Object.assign({ person: s.person, familyName: family && family.name || '我的家族', initial: s.person.name.slice(0, 1), count: events.length, syncLabel: getRepositoryStatus(), resume, error: '' }, groupEvents(events)));
     } catch (e) { this.setData({ error: e.message }); }
   },
-  begin() { if (this.data.resume) this.continueChat(); else this.chat(); },
+  begin() { if (this.data.resume) this.continueChat(); else wx.navigateTo({ url: '/pages/guided/index?topic=everyday&input=voice' }); },
+  toggleTopics() { this.setData({ showTopics: !this.data.showTopics }); },
   chat(e) { const topic = e && e.currentTarget.dataset.topic || 'everyday'; wx.navigateTo({ url: '/pages/guided/index?topic=' + topic }); },
   continueChat() { if (this.data.resume) wx.navigateTo({ url: '/pages/guided/index?id=' + this.data.resume.id }); },
   write() { openRecord(null, 'text'); }, speak() { openRecord(null, 'voice'); }, records() { wx.navigateTo({ url: '/pages/records/index' }); },
@@ -24,5 +26,5 @@ Page({
   profile() { wx.navigateTo({ url: '/pages/profile/index' }); },
   family() { wx.navigateTo({ url: '/pages/family/index' }); },
   sync() { wx.navigateTo({ url: '/pages/sync/index' }); }
-});
+}));
 function getRepositoryStatus() { try { return account.getRepository().status().label; } catch (e) { return '等待同步'; } }

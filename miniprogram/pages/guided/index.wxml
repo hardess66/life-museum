@@ -1,9 +1,10 @@
-<view class="page guided-page {{keyboardOpen ? 'keyboard-open' : ''}}" style="{{viewportHeight ? 'height:' + viewportHeight + 'px;' : ''}}">
+<view class="page guided-page {{keyboardOpen ? 'keyboard-open' : ''}}" style="{{readingStyle}}{{viewportHeight ? 'height:' + viewportHeight + 'px;' : ''}}">
   <view class="conversation-header row between">
-    <view class="header-context"><view class="conversation-title">{{person ? person.name + '的故事' : '一段记忆'}}</view><view class="conversation-context">{{topicLabel}} · {{saveState}}</view></view>
+    <view class="header-context"><view class="conversation-title">{{person ? person.name + '的故事' : '一段记忆'}}</view><view class="conversation-context">{{topicLabel}}{{smart ? ' · 智能追问' : ''}} · {{saveState}}</view></view>
     <view class="header-actions row">
-      <button class="header-button new-conversation" hover-class="pressed" bindtap="newConversation" disabled="{{asking || extracting || voiceBusy}}" aria-label="开始新的讲述"><view class="new-icon"></view></button>
-      <button class="header-button more-button" hover-class="pressed" bindtap="more" disabled="{{asking || extracting || voiceBusy}}" aria-label="更多记录操作">•••</button>
+      <button class="header-button new-conversation" hover-class="pressed" bindtap="newConversation" disabled="{{asking || extracting || voiceBusy}}">新讲述</button>
+      <button class="header-button" hover-class="pressed" bindtap="chooseReadingSize" disabled="{{voiceBusy}}">调字号</button>
+      <button class="header-button more-button" hover-class="pressed" bindtap="more" disabled="{{asking || extracting || voiceBusy}}">更多</button>
     </view>
   </view>
   <view class="conversation-area">
@@ -37,22 +38,25 @@
       </view>
     </view>
     <view wx:if="{{voiceDraftCount && !voicePending && !voiceBusy}}" class="draft-voice-source"><text>已转写 {{voiceDraftCount}} 段语音，可修改</text><button bindtap="inlineSource">回听原声 ›</button></view>
+    <view wx:if="{{voiceRecording && voiceControl === 'tap'}}" class="tap-recording"><view class="row between wrap"><text>正在录音 {{voiceClock}}</text><button class="cancel-voice" bindtap="cancelInline">取消录音</button></view></view>
     <view class="composer-input {{voiceMode ? 'voice-mode' : ''}}">
-      <button class="mode-toggle" hover-class="pressed" bindtap="voice" disabled="{{asking || extracting || voiceBusy}}" aria-label="{{voiceMode ? '切换键盘输入' : '切换按住说话'}}"><view wx:if="{{voiceMode}}" class="keyboard-icon"><view></view></view><view wx:else class="mic-icon"><view></view></view></button>
-      <textarea wx:if="{{!voiceMode}}" class="chat-input" value="{{draft}}" bindinput="editDraft" maxlength="{{remaining}}" auto-height adjust-position="{{!viewportHeight}}" hold-keyboard confirm-type="send" bindconfirm="send" bindkeyboardheightchange="keyboardChanged" bindlinechange="inputLinesChanged" cursor-spacing="16" show-confirm-bar="{{false}}" placeholder="说说你记得的事…" aria-label="讲述内容，转写后可以修改" />
+      <textarea wx:if="{{!voiceMode}}" class="chat-input" value="{{draft}}" bindinput="editDraft" maxlength="{{remaining}}" auto-height adjust-position="{{!viewportHeight}}" hold-keyboard confirm-type="send" bindconfirm="send" bindkeyboardheightchange="keyboardChanged" bindlinechange="inputLinesChanged" cursor-spacing="16" show-confirm-bar="{{false}}" placeholder="说说你记得的事…" aria-label="讲述内容，转写后可以修改" placeholder-style="color:#59636f" />
+      <button wx:elif="{{voiceControl === 'tap'}}" class="tap-to-talk primary" hover-class="pressed" bindtap="tapRecord" disabled="{{asking || extracting || voiceTranscribing || voiceSaving || voiceStarting || voiceRetryAudio}}">{{voiceRecording ? '说完了，转成文字' : voiceTranscribing ? '正在转成文字…' : voiceSaving ? '正在保存…' : voiceStarting ? '准备中…' : '点击开始说话'}}</button>
       <view wx:else class="hold-to-talk {{voiceRecording ? 'holding' : ''}}" catchtouchstart="holdStart" catchtouchmove="holdMove" catchtouchend="holdEnd" catchtouchcancel="holdCancel" aria-role="button" aria-label="按住录音，松手转成文字，上滑取消"><text>{{voiceTranscribing ? '正在转成文字…' : voiceSaving ? '正在保存…' : voiceStarting ? '准备中…' : voiceRecording ? '松手转成文字' : '按住说话'}}</text></view>
-      <button wx:if="{{!voiceMode || hasDraft}}" class="send-button" hover-class="pressed" bindtap="send" disabled="{{asking || extracting || voiceBusy || !hasDraft}}" aria-label="发送回答">↑</button>
-      <button wx:else class="input-more" hover-class="pressed" bindtap="more" disabled="{{asking || extracting || voiceBusy}}" aria-label="更多操作">＋</button>
+      <view class="input-controls">
+        <button class="mode-toggle" hover-class="pressed" bindtap="voice" disabled="{{asking || extracting || voiceBusy}}">{{voiceMode ? '改用打字' : '改用说话'}}</button>
+        <button wx:if="{{!voiceMode || hasDraft}}" class="send-button primary" hover-class="pressed" bindtap="send" disabled="{{asking || extracting || voiceBusy || !hasDraft}}">发送</button>
+        <button wx:elif="{{voiceStarting && voiceControl === 'tap'}}" class="cancel-voice" bindtap="cancelInline">取消录音</button>
+      </view>
     </view>
-    <view wx:if="{{voiceMode}}" class="voice-instruction">松手由千问转写，核对后发送 · 最长 60 秒</view>
+    <view wx:if="{{voiceMode}}" class="voice-instruction">{{voiceControl === 'hold' ? '松手转文字，上滑取消' : '点击开始，再点结束'}} · 最长1分钟</view>
     <view class="row between composer-actions">
-      <button class="smart-toggle {{smart ? 'enabled' : ''}}" hover-class="pressed" bindtap="toggleSmart" disabled="{{asking || extracting || voiceBusy}}">{{smart ? '智能追问' : '基础引导'}}<text>⌄</text></button>
       <button wx:if="{{answerCount || hasDraft}}" class="organize-button" hover-class="pressed" bindtap="organize" loading="{{extracting}}" disabled="{{asking || extracting || voiceBusy}}">{{extracting ? '整理中' : hasDraft ? '连同这句整理' : preview ? '核对故事' : '整理成故事'}}</button>
     </view>
     <view wx:if="{{!voiceMode && !voiceDraftCount}}" class="composer-note">{{hasDraft ? '核对文字后发送，也可以继续补充' : preview ? '核对内容后，再收入博物馆' : '讲述自动保存，随时回来继续'}}</view>
   </view>
-  <view wx:if="{{voiceRecording}}" class="recording-overlay {{voiceCancel ? 'cancel-recording' : ''}}" aria-hidden="true">
+  <view wx:if="{{voiceRecording && voiceControl === 'hold'}}" class="recording-overlay {{voiceCancel ? 'cancel-recording' : ''}}" aria-hidden="true">
     <view class="recording-panel"><view class="recording-clock">{{voiceClock}}<text> / 01:00</text></view><view class="recording-tip">{{voiceCancel ? '松手取消' : '松手转成文字，上滑取消'}}</view><view class="voice-wave"><view wx:for="{{voiceBars}}" wx:key="id" style="animation-delay:{{item.delay}}ms;" class="wave-bar"></view></view></view>
   </view>
-  <view wx:if="{{voicePrivacy}}" class="privacy-mask"><view class="privacy-dialog"><view class="subheading">用声音输入</view><view class="muted">按住时使用麦克风录音，松手后自动将这段原声交由千问转成文字，放入输入框供你核对；点击发送才加入对话。上滑取消的语音不会转写。保留的原声先存本机，联网后同步到私有云存储。</view><button class="privacy-contract" bindtap="voiceContract">阅读{{voicePrivacyName}}</button><button id="guided-privacy-agree" class="primary" open-type="agreePrivacyAuthorization" bindagreeprivacyauthorization="agreeVoicePrivacy">同意</button><button class="privacy-later" bindtap="rejectVoicePrivacy">继续打字</button></view></view>
+  <view wx:if="{{voicePrivacy}}" class="privacy-mask"><view class="privacy-dialog"><view class="subheading">用声音输入</view><view class="muted">开始后使用麦克风。结束录音后，原声会交给千问转成文字，供你核对。点击“发送”才加入对话。取消的录音不会保存或转写。保留的原声先存本机，联网后同步到私有云存储。</view><button class="privacy-contract" bindtap="voiceContract">阅读{{voicePrivacyName}}</button><button id="guided-privacy-agree" class="primary" open-type="agreePrivacyAuthorization" bindagreeprivacyauthorization="agreeVoicePrivacy">同意</button><button class="privacy-later" bindtap="rejectVoicePrivacy">继续打字</button></view></view>
 </view>

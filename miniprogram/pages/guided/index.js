@@ -1,3 +1,4 @@
+const { readablePage } = require('../../services/reading');
 const { getRepository } = require('../../services/repository');
 const { editorDefinition } = require('../../services/storyEditor');
 const { guard, modal } = require('../../utils/page');
@@ -6,7 +7,7 @@ const inlineVoice = require('../../services/guidedVoice');
 const api = require('../../services/apiClient');
 const base = editorDefinition('text');
 const unsaved = new Map();
-Page(Object.assign({}, base, inlineVoice.methods, {
+Page(readablePage(Object.assign({}, base, inlineVoice.methods, {
   data: Object.assign({}, base.data, inlineVoice.data, { draft: '', hasDraft: false, saveFailed: false, messages: [], topicLabel: '', smart: false, asking: false, notice: '', preview: null, scrollTarget: '', answerCount: 0, viewportHeight: 0, keyboardOpen: false, showJump: false }),
   onLoad(query) {
     this._active = true; this._epoch = 0; this._query = query || {};
@@ -22,7 +23,7 @@ Page(Object.assign({}, base, inlineVoice.methods, {
       this._id = record.id; this._personId = state.person.id; this._draftDirty = false;
       const recovery = unsaved.get(record.id), draft = recovery ? recovery.draft : record.guidance.draft;
       this._draftSources = recovery ? recovery.sources : record.guidance.draftSourceRecordIds || [];
-      this.setData({ person: state.person, draft, hasDraft: !!draft.trim(), voiceDraftCount: this._draftSources.length, saveFailed: unsaved.has(record.id), error: '' });
+      this.setData({ person: state.person, draft, hasDraft: !!draft.trim(), voiceMode: this._query.input === 'voice' && !draft.trim(), voiceDraftCount: this._draftSources.length, saveFailed: unsaved.has(record.id), error: '' });
       this._draftDirty = unsaved.has(record.id); this.reload();
       if (this._draftDirty) this.setData({ notice: '已找回上次尚未保存的回答。', error: '请重试保存，确认成功后再离开。' });
     } catch (e) { this.setData({ error: e.message }); }
@@ -207,11 +208,12 @@ Page(Object.assign({}, base, inlineVoice.methods, {
   save() { if (this.flush(false)) wx.showToast({ title: '讲述已保存', icon: 'success' }); },
   more() {
     if (this.data.asking || this.data.extracting || this.data.voiceBusy || !this._id) return;
-    wx.showActionSheet({ itemList: ['先存下来', this.data.smart ? '关闭智能追问' : '开启智能追问', '查看原文与原声'], success: result => {
+    wx.showActionSheet({ itemList: ['先存下来', this.data.smart ? '关闭智能追问' : '开启智能追问', '查看原文与原声', this.data.voiceControl === 'hold' ? '改用点击录音' : '改用按住说话'], success: result => {
       if (!this._active) return;
       if (result.tapIndex === 0) this.save();
       else if (result.tapIndex === 1) this.toggleSmart();
       else if (result.tapIndex === 2) this.detail();
+      else if (result.tapIndex === 3) this.chooseVoiceControl({ currentTarget: { dataset: { control: this.data.voiceControl === 'hold' ? 'tap' : 'hold' } } });
     } });
   },
   newConversation() {
@@ -256,4 +258,4 @@ Page(Object.assign({}, base, inlineVoice.methods, {
     this.setData({ asking: false, extracting: false, keyboardOpen: false, viewportHeight: this._windowHeight || 0 });
   },
   onHide() { this.cleanup(); }, onUnload() { this.cleanup(); }
-}));
+})));

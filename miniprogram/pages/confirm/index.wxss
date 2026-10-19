@@ -1,1 +1,1 @@
-.select{padding-bottom:24rpx;border-bottom:1rpx solid #eee;font-size:28rpx}.selection{border:1rpx solid #ddd;border-radius:10rpx;padding:10rpx 18rpx;color:#888}.selection.checked{background:#171717;color:#fff}.candidate{margin-top:28rpx}
+.select{padding-bottom:24rpx;border-bottom:1rpx solid #eee;font-size:var(--small-size)}.selection{border:1rpx solid #ddd;border-radius:10rpx;padding:10rpx 18rpx;color:#59636f}.selection.checked{background:#214f7b;color:#fff}.candidate{margin-top:28rpx}

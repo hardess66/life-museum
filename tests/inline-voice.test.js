@@ -117,3 +117,35 @@ test('录音器返回隐私声明错误时保留准确原因，不误导用户�
   const h = setup(t), p = h.page(); await record(h, p); h.callbacks.error({ errno: 112 });
   assert.match(p.data.voiceError, /隐私声明/); assert.equal(p.data.voiceNeedSettings, false); assert.equal(p.data.voiceBusy, false); assert.equal(h.calls.transcribes, 0); assert.equal(h.repo.read().records.length, 1);
 });
+
+test('默认点击录音无需持续按住，再点结束才转写，文字核对后才能入对话', async t => {
+  const h = setup(t), p = h.page({ input: 'voice' }); assert.equal(p.data.voiceMode, true); assert.equal(p.data.voiceControl, 'tap');
+  await p.tapRecord(); h.callbacks.start(); assert.equal(p.data.voiceRecording, true);
+  p.holdEnd(); p.holdMove(touch(100)); assert.equal(p.data.voiceRecording, true); assert.equal(h.calls.stops, 0);
+  p.tapRecord(); assert.equal(h.calls.stops, 1); await h.stop();
+  assert.equal(p.data.voiceBusy, false); assert.match(p.data.draft, /张老师/); assert.equal(p.data.answerCount, 0); assert.equal(h.calls.transcribes, 1);
+  await p.send(); assert.equal(p.data.answerCount, 1); assert.equal(p.data.messages[1].sources.length, 1);
+});
+test('点击取消包括启动回调未到时都不保存原声或转写，重复点击不重复创建任务', async t => {
+  const h = setup(t), p = h.page({ input: 'voice' });
+  const first = p.tapRecord(); await p.tapRecord(); await first; assert.equal(h.calls.starts.length, 1);
+  p.cancelInline(); h.callbacks.start(); await h.stop(); assert.equal(h.calls.transcribes, 0); assert.equal(h.files.saved.length, 0); assert.equal(h.repo.read().records.length, 1);
+  await p.tapRecord(); h.callbacks.start(); p.cancelInline(); await h.stop(); assert.equal(h.calls.transcribes, 0); assert.equal(h.repo.read().records.length, 1);
+});
+test('点击方式首次授权不自动录音，取消待授权或离开后迟到授权不能启动', async t => {
+  const h = setup(t), p = h.page({ input: 'voice' }); let allow; let granted = false;
+  wx.getSetting = options => options.success({ authSetting: { 'scope.record': granted } });
+  wx.authorize = options => { allow = () => { granted = true; options.success(); }; };
+  const first = p.tapRecord(); await tick(); allow(); await first; assert.equal(h.calls.starts.length, 0); assert.match(p.data.voiceHint, /点击开始/);
+  await p.tapRecord(); h.callbacks.start(); p.cleanup(); await h.stop(); assert.equal(h.calls.transcribes, 0); assert.equal(h.repo.read().records.length, 2);
+  const other = h.page({ input: 'voice' }); granted = false; const second = other.tapRecord(); await tick(); other.cancelInline(); allow(); await second; assert.equal(h.calls.starts.length, 1); assert.equal(other.data.voiceBusy, false);
+});
+
+test('旧授权回调在重新打开后返回，不能清掉新录音的操作状态', async t => {
+  const h = setup(t), p = h.page({ input: 'voice' }); let allow;
+  wx.getSetting = options => options.success({ authSetting: {} }); wx.authorize = options => { allow = options.success; };
+  const old = p.tapRecord(); await tick(); p.cleanup(); p.onShow();
+  wx.getSetting = options => options.success({ authSetting: { 'scope.record': true } }); await p.tapRecord(); h.callbacks.start();
+  allow(); await old; assert.equal(p.data.voiceBusy, true); assert.equal(p.data.voiceRecording, true); assert.equal(p._voiceHold.kind, 'tap'); assert.equal(h.calls.starts.length, 1);
+  p.cancelInline(); await h.stop(); assert.equal(h.calls.transcribes, 0); assert.equal(h.repo.read().records.length, 1);
+});

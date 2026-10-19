@@ -1,5 +1,6 @@
+const { readablePage } = require('../../services/reading');
 const account = require('../../services/account');
-Page({
+Page(readablePage({
   data: { busy: false, error: '' },
   async login() {
     if (this.data.busy) return;
@@ -11,4 +12,4 @@ Page({
     } catch (e) { this.setData({ error: e.message }); }
     finally { this.setData({ busy: false }); }
   }
-});
+}));

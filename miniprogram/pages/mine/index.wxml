@@ -1,1 +1,20 @@
-<view class="page"><view class="eyebrow">KEEP YOUR MEMORIES</view><view class="heading">我的记忆收藏</view><view wx:if="{{error}}" class="error">{{error}}</view><block wx:if="{{person}}"><view class="hero row between" bindtap="profile"><view><view class="subheading">{{person.name}}</view><view class="muted">编辑人物档案 ›</view></view><view class="initial">{{recordsCount}}</view></view><view class="card"><view class="subheading">往事随身，云端珍藏</view><view class="muted">常用资料与草稿保存在本机，登录后同步到所属家族。原声上传到私有云存储，回听时按需缓存。</view><view class="divider"></view><view class="success">{{syncLabel}}</view><view class="note">完整录音点击转写、聊天语音松手转写，或主动整理时，相应材料会交由千问处理；开启智能追问后，已发送对话也会用于追问。</view></view><view class="card"><view class="list-row row between" bindtap="family"><text>我的家族与成员</text><text class="chevron">›</text></view><view class="list-row row between" bindtap="sync"><text>同步、备份与恢复</text><text class="chevron">›</text></view><view class="list-row row between" bindtap="records"><text>这位成员的记录</text><text class="chevron">›</text></view><view class="list-row"><view class="muted">{{health}}</view><button class="secondary section" bindtap="check" loading="{{checking}}" disabled="{{checking}}">检查 AI 服务</button></view></view><view class="subheading section">未来的记忆生活</view><view class="card"><view wx:for="{{features}}" wx:key="*this" class="list-row row between" data-title="{{item}}" bindtap="placeholder"><text>{{item}}</text><text class="muted small">后续开放 ›</text></view></view><button class="section" bindtap="logout">退出登录</button><view class="footer-note">人生博物馆 · V2 内测</view></block></view>
+<view class="page tab-page" style="{{readingStyle}}">
+  <view class="heading">我的记忆收藏</view>
+  <view wx:if="{{error}}" class="error">{{error}}</view>
+  <view class="card reading-settings">
+    <view class="subheading">看得清，用得顺</view>
+    <view class="label">全局字号</view>
+    <view class="reading-options"><button wx:for="{{[20,22,24]}}" wx:key="*this" class="{{readingSize === item ? 'selected' : ''}}" data-size="{{item}}" bindtap="setReadingSize" aria-label="{{item === 20 ? '大字' : item === 22 ? '更大字号' : '最大字号'}}{{readingSize === item ? '，已选中' : ''}}">{{item === 20 ? '大字' : item === 22 ? '更大' : '最大'}}{{readingSize === item ? ' ✓' : ''}}</button></view>
+    <view class="reading-help">首页、对话、故事和表单一起变大，下次打开也保留。</view>
+    <view class="label">聊天录音方式</view>
+    <view class="reading-options"><button class="{{voiceControl === 'tap' ? 'selected' : ''}}" data-control="tap" bindtap="chooseVoiceControl">点击录音{{voiceControl === 'tap' ? ' ✓' : ''}}</button><button class="{{voiceControl === 'hold' ? 'selected' : ''}}" data-control="hold" bindtap="chooseVoiceControl">按住说话{{voiceControl === 'hold' ? ' ✓' : ''}}</button></view>
+    <view class="reading-help">推荐点击录音：点一下开始，再点一下结束。</view>
+  </view>
+  <block wx:if="{{person}}">
+    <view class="hero row between" bindtap="profile"><view><view class="subheading">{{person.name}}</view><view class="muted">编辑人物资料 ›</view></view><view class="initial">{{recordsCount}}</view></view>
+    <view class="card"><view class="subheading">保存与备份</view><view class="success">{{syncLabel}}</view><view class="muted">草稿和原声先保存在这台手机，联网后同步到所属家族。未同步的内容暂时只能在这台手机查看。</view><button class="secondary section" bindtap="sync">查看备份情况</button></view>
+    <view class="card"><view class="list-row row between" bindtap="family"><text>家族与成员</text><text class="chevron">›</text></view><view class="list-row row between" bindtap="records"><text>这位成员的记录</text><text class="chevron">›</text></view></view>
+    <view class="card"><view class="subheading">语音和智能整理</view><view class="muted">聊天录音结束后由千问转成文字，核对后才发送。完整录音需主动点击转写；整理故事和开启智能追问时，相应文字也会交给千问处理。</view><view class="label">{{health}}</view><button class="secondary" bindtap="check" loading="{{checking}}" disabled="{{checking}}">检查智能服务</button></view>
+    <button class="section" bindtap="logout">退出登录</button><view class="footer-note">人生博物馆 · 让故事留下来</view>
+  </block>
+</view>

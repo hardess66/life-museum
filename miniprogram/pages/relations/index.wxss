@@ -1,1 +1,1 @@
-.orbit{font-size:50rpx;color:#aaa;margin:50rpx 0;letter-spacing:8rpx}
+.orbit{font-size:var(--hero-size);color:#59636f;margin:50rpx 0;letter-spacing:8rpx}

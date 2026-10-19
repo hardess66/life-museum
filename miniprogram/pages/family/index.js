@@ -1,7 +1,8 @@
+const { readablePage } = require('../../services/reading');
 const account = require('../../services/account');
 const { uid } = require('../../services/repository');
 const { modal } = require('../../utils/page');
-Page({
+Page(readablePage({
   data: { families: [], family: null, name: '', creating: false, showCreate: false, error: '', loading: false, switching: '', hasLegacy: false },
   onShow() { this.reload(); },
   async reload() {
@@ -31,4 +32,4 @@ Page({
   importLegacy() { if (this.data.family) wx.navigateTo({ url: '/pages/sync/index?familyId=' + this.data.family.id }); },
   mine() { wx.switchTab({ url: '/pages/mine/index' }); },
   async logout() { const r = await modal({ title: '退出登录？', content: '本机草稿按账号隔离保留，下次登录可继续。' }); if (r.confirm) { account.logout(); wx.reLaunch({ url: '/pages/login/index' }); } }
-});
+}));

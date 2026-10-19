@@ -1,3 +1,4 @@
+const { readablePage } = require('../../services/reading');
 const { editorDefinition } = require('../../services/storyEditor');
 const { getRepository } = require('../../services/repository');
 const { getRecorderService, createPlayer, exists } = require('../../services/audio');
@@ -5,7 +6,7 @@ const { modal } = require('../../utils/page');
 const api = require('../../services/apiClient');
 const { recordPermissionError } = require('../../services/recordPermission');
 const base = editorDefinition('voice');
-Page(Object.assign({}, base, {
+Page(readablePage(Object.assign({}, base, {
   data: Object.assign({}, base.data, { seconds: 0, clock: '00:00', recording: false, starting: false, savingAudio: false, canRetryAudio: false, audioError: '', playing: false, transcribing: false, needSettings: false, authorizing: false, showPrivacy: false, privacyName: '小程序隐私保护指引' }),
   onLoad(q) {
     base.onLoad.call(this, q); this._recorder = getRecorderService();
@@ -91,4 +92,4 @@ Page(Object.assign({}, base, {
     this.setData({ playing: false, transcribing: false, authorizing: false, showPrivacy: false }); base.leaveEditor.call(this);
   },
   onHide() { this.cleanupVoice(); }, onUnload() { this.cleanupVoice(); }
-}));
+})));

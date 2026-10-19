@@ -1,2 +1,2 @@
 @import "../../app.wxss";
-.form-row{margin-top:22rpx;font-size:29rpx}.picker{padding:16rpx;background:#f5f5f5;border-radius:10rpx;font-size:29rpx}.quote{padding:24rpx;border-left:4rpx solid #ddd;background:#f7f7f7;font-size:28rpx;color:#777}.issue{font-size:27rpx;color:#777;margin-top:14rpx}
+.form-row{margin-top:18px;font-size:var(--body-size);flex-wrap:wrap;gap:12px}.picker{min-height:52px;padding:12px;background:#fff;border:1px solid #8b97a6;border-radius:10px;font-size:var(--body-size);color:#214f7b}.quote{padding:16px;border-left:3px solid #8b97a6;background:#edf0f4;font-size:var(--body-size);color:#202830}.issue{font-size:var(--small-size);color:#59636f;margin-top:12px}.date-fields{flex-wrap:wrap}.date-fields input{flex:1 1 80px;min-width:0}

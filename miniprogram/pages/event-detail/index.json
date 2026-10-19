@@ -1,1 +1,1 @@
-{ "navigationBarTitleText": "人生节点", "usingComponents": { "event-form": "/components/event-form/index" } }
+{"navigationBarTitleText":"故事详情","usingComponents":{"event-form":"/components/event-form/index"}}

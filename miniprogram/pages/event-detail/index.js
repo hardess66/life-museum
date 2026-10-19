@@ -1,8 +1,9 @@
+const { readablePage } = require('../../services/reading');
 const { getRepository } = require('../../services/repository');
 const { createPlayer } = require('../../services/audio');
 const { eventView } = require('../../utils/events');
 const { guard, notify, modal } = require('../../utils/page');
-Page({
+Page(readablePage({
   data: { person: null, event: null, editValue: null, record: null, batch: null, editing: false, playing: false, error: '' },
   onLoad(q) { this._id = q.id; },
   onShow() { this._active = true; this.reload(); this._player = createPlayer(playing => { if (this._active) this.setData({ playing }); }, e => { if (this._active) this.setData({ error: e.message }); }); },
@@ -20,4 +21,4 @@ Page({
   async play() { if (this.data.playing) { this._player.stop(); return; } try { await this._player.play(this.data.record.audioPath); } catch (e) { this.setData({ error: e.message }); } },
   cleanup() { this._active = false; if (this._player) { this._player.destroy(); this._player = null; } this.setData({ playing: false }); },
   onHide() { this.cleanup(); }, onUnload() { this.cleanup(); }
-});
+}));
