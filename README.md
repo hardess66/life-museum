@@ -43,7 +43,7 @@ node --test tests/*.test.js
 node scripts/compile-wechat.js
 ```
 
-当前 136 项确定性检查覆盖业务规则、真实 HTTP/SDK 请求协议、身份与权限、十人以上家族、离线恢复、响应丢失、冲突、100 节点并发上限、媒体校验、限定路径签名上传、AI 去重、迁移、备份恢复、录音隐私授权及开放类型、兼容整理与手动补充。130 个 JS/JSON 文件检查、16 个完整页面、18 个 WXML 与 19 个 WXSS 编译通过。隐私指引填写稿见 [privacy-declaration.md](docs/privacy-declaration.md)，后台麦克风用途仍需管理员声明并生效。
+当前 136 项确定性检查覆盖业务规则、真实 HTTP/SDK 请求协议、身份与权限、十人以上家族、离线恢复、响应丢失、冲突、100 节点并发上限、媒体校验、限定路径签名上传、AI 去重、迁移、备份恢复、录音隐私授权及开放类型、兼容整理与手动补充。132 个 JS/JSON 文件检查、16 个完整页面、18 个 WXML 与 19 个 WXSS 编译通过。隐私指引填写稿见 [privacy-declaration.md](docs/privacy-declaration.md)，后台麦克风用途仍需管理员声明并生效。
 
 模拟器入口验证：
 
