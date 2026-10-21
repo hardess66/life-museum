@@ -2,19 +2,30 @@ const cloud = require('./cloudClient');
 const { createVault } = require('./localVault');
 const { createSyncEngine } = require('./syncEngine');
 const { setRepositoryFactory, uid, KEY } = require('./repository');
-let session = null, vault = null;
+let session = null, vault = null, initialized = false;
 const engines = new Map(), listeners = new Set();
+// 登录流程升级后重新验证微信身份，避免沿用旧测试包的登录状态。
+const SESSION_VERSION = 3;
 function emit() { listeners.forEach(listener => { try { listener(); } catch (e) {} }); }
 function selectionKey(userId) { return 'life.selection.' + userId; }
 function persist() { wx.setStorageSync('life.session.v2', session); if (session) wx.setStorageSync(selectionKey(session.user.id), { familyId: session.familyId, personId: session.personId }); if (vault) vault.setActiveScope(session && session.personId ? 'person_' + session.user.id + '_' + session.personId : null); emit(); }
 function initialize() {
+  if (initialized) return;
   setRepositoryFactory(getRepository);
-  vault = createVault(wx);
-  session = wx.getStorageSync('life.session.v2') || null;
+  // 启动时文件系统可能尚不可用；初始化失败后允许登录按钮重新尝试。
+  const nextVault = createVault(wx);
+  let cached;
+  try { cached = wx.getStorageSync('life.session.v2') || null; }
+  catch (e) { throw cloud.error('STORAGE_READ', '无法读取本机登录状态，请稍后重新点击微信登录'); }
+  const valid = cached && cached.version === SESSION_VERSION && cached.user && typeof cached.user.id === 'string' && Array.isArray(cached.families);
+  if (cached && !valid) wx.removeStorageSync('life.session.v2');
+  vault = nextVault;
+  session = valid ? cached : null;
   vault.setActiveScope(session && session.personId ? 'person_' + session.user.id + '_' + session.personId : null);
   cloud.setExpectedUser(session && session.user.id);
   cloud.setAuthChangedHandler(() => { logout(); wx.reLaunch({ url: '/pages/login/index' }); });
   setRepositoryFactory(getRepository);
+  initialized = true;
 }
 function snapshot() { return session ? JSON.parse(JSON.stringify(session)) : null; }
 function active() {
@@ -42,18 +53,43 @@ function forContext(context) {
 }
 function getRepository() { return forContext(active()); }
 async function login() {
+  initialize();
   engines.forEach(engine => engine.dispose());
   const data = await cloud.call('login'), selected = wx.getStorageSync(selectionKey(data.user.id)) || {};
-  session = { ...data, familyId: selected.familyId || null, personId: selected.personId || null };
-  cloud.setExpectedUser(data.user.id);
+  const previous = session;
+  session = { ...data, version: SESSION_VERSION, familyId: selected.familyId || null, personId: selected.personId || null };
   if (!session.families.some(f => f.id === session.familyId)) { session.familyId = session.families[0] && session.families[0].id || null; session.personId = null; }
-  persist(); return snapshot();
+  const family = session.families.find(f => f.id === session.familyId);
+  if (!family || !family.people.some(p => p.id === session.personId)) session.personId = null;
+  try { persist(); }
+  catch (e) {
+    session = previous;
+    // 本机写入失败不能留下半登录状态；下一次点击仍可重试。
+    try { wx.setStorageSync('life.session.v2', previous); } catch (ignored) {}
+    throw cloud.error('STORAGE_WRITE', '微信身份已验证，但本机登录状态未保存，请检查设备空间后重试');
+  }
+  cloud.setExpectedUser(data.user.id);
+  return snapshot();
 }
 async function refresh() {
   if (!session) return;
   const userId = session.user.id, data = await cloud.call('catalog');
   if (!session || session.user.id !== userId) return;
-  session.families = data.families; persist(); return snapshot();
+  session.user = data.user; session.families = data.families;
+  const family = session.families.find(f => f.id === session.familyId);
+  if (!family) { session.familyId = null; session.personId = null; }
+  else if (!family.people.some(p => p.id === session.personId)) session.personId = null;
+  persist(); return snapshot();
+}
+async function completeOnboarding(input) {
+  if (!session) throw cloud.error('LOGIN_REQUIRED', '请先通过微信登录');
+  const userId = session.user.id, data = await cloud.call('completeOnboarding', input);
+  if (!session || session.user.id !== userId) throw cloud.error('AUTH_CHANGED', '账号已变化，请重新登录');
+  session.user = data.user; session.families = data.families;
+  session.familyId = data.familyId; session.personId = null;
+  persist();
+  await select(data.familyId, data.personId);
+  return snapshot();
 }
 async function createFamily(name, requestId) {
   const data = await cloud.call('createFamily', { name, requestId: requestId || uid('request') });
@@ -86,4 +122,4 @@ async function syncAll() {
 }
 function logout() { engines.forEach(engine => engine.dispose()); session = null; if (vault) vault.setActiveScope(null); cloud.setExpectedUser(null); wx.removeStorageSync('life.session.v2'); emit(); }
 function legacy() { const old = wx.getStorageSync(KEY); return old && old.person ? old : null; }
-module.exports = { initialize, snapshot, active, getRepository, forContext, login, refresh, createFamily, createPerson, select, syncAll, logout, legacy, prepareAudio, getVault: () => vault, subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); } };
+module.exports = { initialize, snapshot, active, getRepository, forContext, login, refresh, completeOnboarding, createFamily, createPerson, select, syncAll, logout, legacy, prepareAudio, getVault: () => vault, subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); } };

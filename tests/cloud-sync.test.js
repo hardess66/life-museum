@@ -32,11 +32,51 @@ function vault() { const values = new Map(); return { fail: false, read(k) { ret
 function engine(t, s, disk = vault(), remote = s.remote, prepareAudio) { const e = createSyncEngine({ context: { userId: s.user.id, personId: s.personId, familyId: s.familyId, person: { id: s.personId, name: '爸爸', birthYear: 1958, bio: '' } }, vault: disk, remote, prepareAudio }); t.after(() => e.dispose()); return e; }
 async function seed(s, state) { const { head } = await s.service.access(s.user.id, s.personId); const chunks = await s.service.writeChunks(s.personId, state); await s.store.set('people', head.id, { ...head, chunks, person: state.person, nodeCount: state.events.filter(e => e.status === 'confirmed').length }); }
 function storyState(personId, count = 0) { let value = initial(), seq = 0; const repo = createRepository({ getStorageSync: () => copy(value), setStorageSync: (k, v) => { value = copy(v); } }, { uid: p => p + '_seed_' + (++seq) }); repo.savePerson({ name: '爸爸', birthYear: 1958 }); value.person.id = personId; for (let left = count; left > 0; left -= 30) { const r = repo.createRecord('text'), saved = repo.saveRecord(r.id, { currentText: fixture.text }, true), b = repo.storeBatch(r.id, saved.inputVersion, saved.currentText, Array.from({ length: Math.min(30, left) }, () => fixture.events[0])); repo.confirmBatch(b.id, false); } return { repo, read: () => copy(value) }; }
+test('OpenID 建立账号且重复登录保留家族，客户端伪造身份无效', async () => {
+  const s = await setup();
+  const before = await s.store.get('users', s.user.id);
+  const again = await s.call('login', { openid: 'forged', OPENID: 'forged', APPID: 'forged', userId: 'forged' });
+  const stored = await s.store.get('users', s.user.id);
+  assert.equal(stored.openid, s.context.OPENID); assert.equal(stored.appid, s.context.APPID);
+  assert.equal(again.user.id, s.user.id); assert.equal(stored.createdAt, before.createdAt);
+  assert.deepEqual(stored.familyIds, [s.familyId]); assert.equal(again.families[0].people[0].id, s.personId);
+  const other = await s.call('login', {}, { APPID: 'different_app', OPENID: s.context.OPENID });
+  assert.notEqual(other.user.id, s.user.id); assert.deepEqual(other.families, []);
+});
+
 test('身份只来自微信上下文，跨账号/跨人物分片和媒体均不可读', async () => {
   const s = await setup(); await assert.rejects(s.service.handle({}, { action: 'login', OPENID: 'owner' }), { code: 'LOGIN_REQUIRED' });
   const intruder = { APPID: 'wx_test', OPENID: 'other' }; await s.call('login', {}, intruder);
   for (const action of ['manifest', 'chunks', 'history', 'backup']) await assert.rejects(s.call(action, { personId: s.personId, userId: s.user.id, ids: [] }, intruder), { code: 'FORBIDDEN' });
   await assert.rejects(s.remote('chunks', { ids: ['person_someone_else_' + 'a'.repeat(64)] }), { code: 'FORBIDDEN' });
+});
+
+test('新用户一次注册创建账号资料、家族和人物，重复请求不重复建档', async () => {
+  const store = memoryStore(), service = createService(store, {}, {}), context = { APPID: 'wx_test', OPENID: 'new_owner' };
+  const call = data => service.handle(context, data);
+  const login = await call({ action: 'login' }); assert.deepEqual(login.families, []);
+  const request = { action: 'completeOnboarding', nickname: '小林', familyName: '林家的记忆', personName: '我自己', birthYear: '1990' };
+  const [first, second] = await Promise.all([call(request), call(request)]);
+  assert.equal(first.familyId, second.familyId); assert.equal(first.personId, second.personId);
+  assert.equal(first.user.nickname, '小林'); assert.ok(first.user.registeredAt);
+  assert.equal(first.families.length, 1); assert.equal(first.families[0].people.length, 1);
+  assert.equal(first.families[0].people[0].name, '我自己');
+  const again = await call({ ...request, nickname: '不能覆盖', personName: '不能覆盖' });
+  assert.equal(again.user.nickname, '小林'); assert.equal(again.families[0].people[0].name, '我自己');
+  assert.equal((await service.access(login.user.id, first.personId)).member.role, 'owner');
+  const relogin = await call({ action: 'login' }); assert.equal(relogin.families[0].people[0].id, first.personId);
+  await assert.rejects(service.handle({ APPID: 'wx_test', OPENID: 'other' }, { ...request, expectedUser: login.user.id }), {code:'AUTH_CHANGED'});
+});
+
+test('首次建档校验失败不残留半个家族，已有家族不被首次注册覆盖', async () => {
+  const s = await setup();
+  await assert.rejects(s.call('completeOnboarding', {nickname:'账号',familyName:'新家族',personName:'自己'}), {code:'VALIDATION_ERROR'});
+  const who = {APPID:'wx_test',OPENID:'blank_new'}; const user = (await s.call('login', {}, who)).user;
+  for (const patch of [{nickname:''},{familyName:''},{personName:''},{birthYear:'not-a-year'}]) {
+    await assert.rejects(s.call('completeOnboarding', {nickname:'昵称',familyName:'家族',personName:'自己',...patch}, who));
+    assert.deepEqual((await s.call('catalog', {}, who)).families, []);
+    assert.equal((await s.store.get('users',user.id)).registeredAt, undefined);
+  }
 });
 test('家族支持十位以上人物，创建重试幂等且每人资料隔离', async () => {
   const s = await setup();

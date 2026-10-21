@@ -50,10 +50,17 @@ function createService(store, media, ai) {
       for (const personId of family.personIds) { const head = await store.get('people', personId); if (head) people.push({ id: head.id, name: head.person.name, birthYear: head.person.birthYear, person: head.person, nodeCount: head.nodeCount, revision: head.revision }); }
       families.push({ id: family.id, name: family.name, role: member.role, people });
     }
-    return { user: { id: userId }, families };
+    return { user: { id: userId, nickname: user.nickname || '', registeredAt: user.registeredAt || null }, families };
   }
-  async function login(userId) {
-    await store.transaction(async tx => { if (!await tx.get('users', userId)) await tx.set('users', userId, { id: userId, familyIds: [], createdAt: Date.now() }); });
+  async function login(userId, context) {
+    await store.transaction(async tx => {
+      const existing = await tx.get('users', userId);
+      // 身份只取自微信云调用上下文，旧账号沿用原 ID 和家族关联。
+      await tx.set('users', userId, {
+        ...(existing || { id: userId, familyIds: [], createdAt: Date.now() }),
+        appid: context.APPID, openid: context.OPENID, lastLoginAt: Date.now()
+      });
+    });
     return catalog(userId);
   }
   async function createFamily(userId, data) {
@@ -69,6 +76,28 @@ function createService(store, media, ai) {
       user.familyIds.push(familyId); await tx.set('users', userId, user);
     });
     return { familyId, ...(await catalog(userId)) };
+  }
+  async function completeOnboarding(userId, data) {
+    const nickname = String(data.nickname || '').trim(), name = String(data.familyName || '').trim();
+    if (!nickname || nickname.length > 32) failure('VALIDATION_ERROR', '请填写 1–32 字的账号昵称');
+    if (!name || name.length > 40) failure('VALIDATION_ERROR', '请填写 1–40 字的家族名称');
+    const familyId = id('family', userId + ':onboarding'), personId = id('person', userId + ':onboarding');
+    const person = applyOperation(initial(), { id: 'first_profile', method: 'savePerson', args: [{ name: data.personName, birthYear: data.birthYear || '', bio: '' }] }).state.person;
+    person.id = personId;
+    await store.transaction(async tx => {
+      const user = await tx.get('users', userId);
+      if (!user) failure('LOGIN_REQUIRED', '请先通过微信登录');
+      // 同一微信账号首次建档有固定标识：响应丢失、重复点击、两设备并发均不重复创建。
+      if (user.onboarding) return;
+      if ((user.familyIds || []).length) failure('VALIDATION_ERROR', '你已有家族档案，请刷新后选择家人');
+      const now = Date.now();
+      await tx.set('families', familyId, { id: familyId, name, personIds: [personId], createdAt: now });
+      await tx.set('memberships', id('membership', familyId + ':' + userId), { familyId, userId, role: 'owner' });
+      await tx.set('people', personId, { id: personId, familyId, person, revision: 0, chunks: [], nodeCount: 0, updatedAt: now });
+      await tx.set('users', userId, { ...user, nickname, registeredAt: now, familyIds: [familyId], onboarding: { familyId, personId } });
+    });
+    const user = await store.get('users', userId);
+    return { ...user.onboarding, ...(await catalog(userId)) };
   }
   async function createPerson(userId, data) {
     if (!validId(data.familyId) || !validId(data.requestId)) failure('VALIDATION_ERROR', '家族标识不正确');
@@ -275,8 +304,9 @@ function createService(store, media, ai) {
     if (!data || typeof data.action !== 'string') failure('VALIDATION_ERROR', '缺少请求类型');
     // expectedUser 仅用于阻止切换账号后的旧请求；授权仍以微信上下文为准。
     if (data.action !== 'login' && data.expectedUser && data.expectedUser !== userId) failure('AUTH_CHANGED', '微信账号已变化，请重新登录，原账号草稿仍保留');
-    if (data.action === 'login') return login(userId);
+    if (data.action === 'login') return login(userId, context);
     if (data.action === 'catalog') return catalog(userId);
+    if (data.action === 'completeOnboarding') return completeOnboarding(userId, data);
     if (data.action === 'createFamily') return createFamily(userId, data);
     if (data.action === 'createPerson') return createPerson(userId, data);
     if (data.action === 'manifest') return { manifest: manifest((await access(userId, data.personId)).head) };

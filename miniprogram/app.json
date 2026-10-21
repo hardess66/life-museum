@@ -2,6 +2,7 @@
   "pages": [
     "pages/life/index",
     "pages/login/index",
+    "pages/register/index",
     "pages/family/index",
     "pages/sync/index",
     "pages/museum/index",

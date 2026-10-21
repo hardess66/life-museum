@@ -1,7 +1,12 @@
 // 文件写完后才切换小型 Storage 指针；状态与待同步操作在同一提交中。
 const { clone, failure } = require('./operations');
 function createVault(platform, options = {}) {
-  const fs = platform.getFileSystemManager(), root = platform.env.USER_DATA_PATH + '/life-v2';
+  let fs, root;
+  try {
+    fs = platform.getFileSystemManager();
+    if (!fs || !platform.env || !platform.env.USER_DATA_PATH) throw new Error('filesystem unavailable');
+    root = platform.env.USER_DATA_PATH + '/life-v2';
+  } catch (e) { failure('STORAGE_UNAVAILABLE', '本机文件存储暂不可用，请重新点击微信登录；若仍失败，请更新微信后重试'); }
   const maxBytes = options.maxBytes || 20 * 1024 * 1024;
   let activeScope = null;
   try { fs.mkdirSync(root, true); } catch (e) { /* 目录已存在；真正写入失败时明确报错。 */ }

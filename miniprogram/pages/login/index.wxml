@@ -7,6 +7,7 @@
 </text>珍藏那些值得记住的时刻。</view>
   <view class="card section"><view class="subheading">登录后，记忆随你同行</view><view class="muted">家族档案与故事同步到云端，换一台手机，也能继续记录。每位成员可珍藏 100 个人生节点。</view></view>
   <view wx:if="{{error}}" class="error">{{error}}</view>
-  <button class="primary" bindtap="login" loading="{{busy}}" disabled="{{busy}}">{{busy ? '正在连接家族档案' : '微信登录，开始珍藏'}}</button>
+  <button class="primary" bindtap="login" loading="{{busy}}" disabled="{{busy}}">{{busy ? '正在验证微信身份…' : '微信登录 / 注册'}}</button>
+  <view class="note small">首次使用将在下一步填写昵称并建立档案；已有账号会恢复你的家族记忆册。</view>
   <view class="note small">登录用于识别你的账号与家族资料权限，无需提供手机号。文字与语音由你选择，仅主动转写或整理时调用 AI。</view>
 </view>
