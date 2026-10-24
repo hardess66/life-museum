@@ -47,7 +47,6 @@
   "appid": "wx1ed9f3475de98eb7",
   "projectname": "人生博物馆",
   "libVersion": "3.17.4",
-  "cloudfunctionTemplateRoot": "cloudfunctionTemplate/",
   "condition": {
     "search": {
       "list": []
@@ -61,7 +60,9 @@
     "game": {
       "list": []
     },
-    "miniprogram": { "list": [] }
+    "miniprogram": {
+      "list": []
+    }
   },
   "compileType": "miniprogram",
   "srcMiniprogramRoot": "miniprogram/",

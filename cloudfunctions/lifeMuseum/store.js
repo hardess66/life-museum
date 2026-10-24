@@ -11,6 +11,16 @@ function createStore(db) {
     };
   }
   return Object.assign(adapter(db), {
+    async all(collection, where) {
+      const rows = []; let after = '';
+      for (;;) {
+        const filter = after ? { ...where, _id: db.command.gt(after) } : where;
+        const result = await db.collection(PREFIX + collection).where(filter).orderBy('_id', 'asc').limit(100).get();
+        rows.push(...result.data.map(({ _id, ...value }) => ({ ...value, _key: _id })));
+        if (result.data.length < 100) return rows;
+        after = result.data[result.data.length - 1]._id;
+      }
+    },
     transaction: work => db.runTransaction(tx => work(adapter(tx))),
     async scan(collection, after, limit = 20) { const r = await db.collection(PREFIX + collection).where(after ? { _id: db.command.gt(after) } : {}).orderBy('_id', 'asc').limit(limit).get(); return r.data.map(({ _id, ...value }) => value); },
     async list(collection, where, limit = 30) { const r = await db.collection(PREFIX + collection).where(where).orderBy('preservedAt', 'desc').limit(limit).get(); return r.data.map(({ _id, ...value }) => value); }

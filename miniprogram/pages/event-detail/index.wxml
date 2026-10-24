@@ -2,7 +2,7 @@
   <view wx:if="{{person}}" class="context">{{person.name}}的时光收藏</view>
   <view wx:if="{{error}}" class="error">{{error}}</view>
   <block wx:if="{{event}}">
-    <view class="heading reading-title">{{event.title}}</view><view class="row wrap"><text class="pill">{{event.type}}</text><text wx:if="{{event.isExample}}" class="pill">示例</text><text wx:if="{{event.status === 'withdrawn'}}" class="pill">已撤回待整理</text></view>
+    <view class="heading reading-title">{{event.title}}</view><view class="row wrap"><text class="pill">{{event.type}}</text><text wx:if="{{event.status === 'withdrawn'}}" class="pill">已撤回待整理</text></view>
     <block wx:if="{{!editing}}">
       <view class="story-reading"><view class="time">{{event.timeLabel}}{{event.location ? ' · ' + event.location : ''}}</view><view class="pre body-text" user-select>{{event.summary}}</view><view wx:if="{{event.people.length}}" class="note">故事里的人：{{event.people}}</view></view>
       <button wx:if="{{record.audioPath}}" class="secondary section" bindtap="play" loading="{{loadingAudio}}" disabled="{{loadingAudio}}">{{loadingAudio ? '正在加载原声…' : playing ? '停止回听' : '回听这段故事的原声'}}</button>

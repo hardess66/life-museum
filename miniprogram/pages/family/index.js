@@ -9,12 +9,26 @@ Page(readablePage({
   async reload() {
     const current = account.snapshot();
     if (!current) { wx.reLaunch({ url: '/pages/login/index' }); return; }
-    if (!current.families.length) { wx.reLaunch({ url: '/pages/register/index' }); return; }
+    if (Array.isArray(current.families) && !current.families.length) { wx.reLaunch({ url: '/pages/register/index' }); return; }
     this.setData({ loading: true, error: '' });
-    try { this.renderCatalog(); await account.refresh(); this.renderCatalog(); } catch (e) { this.setData({ error: e.message || '加载失败，请重试' }); }
+    try {
+      // 缓存不完整时先重新获取，不能把读取失败当成首次注册。
+      try { this.renderCatalog(); } catch (ignored) {}
+      await account.refresh(); this.renderCatalog();
+    } catch (e) { this.setData({ error: e.message || '加载失败，请重试' }); }
     finally { this.setData({ loading: false }); }
   },
-  renderCatalog() { const s = account.snapshot(); if (!s) return; const family = s.families.find(x => x.id === this._familyId) || s.families.find(x => x.id === s.familyId) || s.families[0] || null; if (family) family.people = family.people.map(p => ({ ...p, initial: p.name.slice(0, 1) })); this._familyId = family && family.id; this.setData({ families: s.families, family, nickname: this.data.nickname || s.user.nickname || '' }); let hasLegacy = false; try { hasLegacy = !!account.legacy(); } catch (e) {} this.setData({ hasLegacy }); },
+  renderCatalog() {
+    const s = account.snapshot(); if (!s) return;
+    if (!Array.isArray(s.families) || !s.user || s.families.some(f => !f || !Array.isArray(f.people) || f.people.some(p => !p || typeof p.name !== 'string'))) {
+      throw new Error('家族资料暂未读取完整，请重新连接。已有故事不会因此被删除。');
+    }
+    const selected = s.families.find(x => x.id === this._familyId) || s.families.find(x => x.id === s.familyId) || s.families[0] || null;
+    const family = selected ? { ...selected, people: selected.people.map(p => ({ ...p, initial: p.name.slice(0, 1) })) } : null;
+    this._familyId = family && family.id;
+    this.setData({ families: s.families, family, nickname: this.data.nickname || s.user.nickname || '' });
+    let hasLegacy = false; try { hasLegacy = !!account.legacy(); } catch (e) {} this.setData({ hasLegacy });
+  },
   family(e) { this._familyId = e.currentTarget.dataset.id; this.renderCatalog(); },
   onboardingInput(e) { const field = e.currentTarget.dataset.field; if (['nickname', 'familyName', 'personName', 'birthYear'].includes(field)) this.setData({ [field]: e.detail.value }); },
   async register(e) {
@@ -49,5 +63,5 @@ Page(readablePage({
   },
   importLegacy() { if (this.data.family) openPage(this, { url: '/pages/sync/index?familyId=' + this.data.family.id }); },
   mine() { wx.switchTab({ url: '/pages/mine/index' }); },
-  async logout() { const r = await modal({ title: '退出登录？', content: '本机草稿按账号隔离保留，下次登录可继续。' }); if (r.confirm) { account.logout(); wx.reLaunch({ url: '/pages/login/index' }); } }
+  async logout() { const r = await modal({ title: '退出登录？', content: '本机草稿按账号隔离保留，下次登录可继续。' }); if (r.confirm) { account.logout(); wx.reLaunch({ url: '/pages/login/index?manual=1' }); } }
 }));

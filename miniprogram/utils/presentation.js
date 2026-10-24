@@ -1,6 +1,6 @@
 // Only send what a card displays across the mini-program rendering bridge.
 const { updateView } = require('./view');
-function previewEvents(events) { return events.map(e => ({ id:e.id, title:e.title, summary:e.summary.slice(0,180), timeLabel:e.timeLabel, type:e.type, isExample:!!e.isExample })); }
+function previewEvents(events) { return events.map(e => ({ id:e.id, title:e.title, summary:e.summary.slice(0,180), timeLabel:e.timeLabel, type:e.type })); }
 function hasStory(r) { return !!((r.currentText || '').trim() || r.audioPath || (!r.guidance && (r.title || '').trim()) || r.originalText || (r.guidance && r.guidance.draft.trim())); }
 function latestDraft(state) {
   const r = state.records.filter(r => hasStory(r) && !r.guidanceParent && (r.status !== 'organized' || (r.guidance && r.guidance.draft.trim()))).sort((a,b) => b.updatedAt-a.updatedAt)[0];

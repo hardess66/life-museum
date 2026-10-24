@@ -5,8 +5,8 @@ const root = path.resolve(__dirname, '..'), mini = path.join(root, 'miniprogram'
 const compiler = process.env.WECHAT_COMPILER_DIR || 'C:/Program Files (x86)/Tencent/微信web开发者工具/resources/app.asar.unpacked/node_modules/wcc-exec';
 const out = path.join(root, '.checks'); fs.mkdirSync(out, { recursive: true });
 const app = JSON.parse(fs.readFileSync(path.join(mini, 'app.json')));
-const templates = app.pages.map(p => p + '.wxml').concat('components/event-form/index.wxml', 'custom-tab-bar/index.wxml');
-const styles = ['app.wxss'].concat(app.pages.map(p => p + '.wxss'), 'components/event-form/index.wxss', 'custom-tab-bar/index.wxss');
+const templates = app.pages.map(p => p + '.wxml').concat('components/event-form/index.wxml', 'components/delete-record/index.wxml', 'custom-tab-bar/index.wxml');
+const styles = ['app.wxss'].concat(app.pages.map(p => p + '.wxss'), 'components/event-form/index.wxss', 'components/delete-record/index.wxss', 'custom-tab-bar/index.wxss');
 for (const [program, files, output] of [['wcc.exe', templates, 'compiled-wxml.js'], ['wcsc.exe', styles, 'compiled-wxss.js']]) {
   if (!fs.existsSync(path.join(compiler, program))) throw new Error('请设置 WECHAT_COMPILER_DIR 为微信开发者工具 wcc-exec 目录');
   const r = spawnSync(path.join(compiler, program), ['-o', path.join(out, output), ...files], { cwd: mini, encoding: 'utf8' });

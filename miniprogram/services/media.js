@@ -41,4 +41,15 @@ async function resolve(path) {
   const latest = wx.getStorageSync(storageKey) || {};
   latest[path] = { path: target, size: result.size, usedAt: Date.now() }; trim(latest, storageKey, path); return target;
 }
-module.exports = { resolve, assetId, registerOriginal };
+function forget(fileIDs, localPaths, userId) {
+  const storageKey = 'life.media.' + userId, cache = wx.getStorageSync(storageKey) || {};
+  const paths = new Set(localPaths);
+  for (const id of fileIDs) { if (cache[id]) paths.add(cache[id].path); delete cache[id]; }
+  const fs = wx.getFileSystemManager(), root = wx.env.USER_DATA_PATH + '/';
+  for (const path of paths) {
+    if (!String(path).startsWith(root) || String(path).slice(root.length).split('/').includes('..')) continue;
+    if (available(path)) fs.unlinkSync(path);
+  }
+  wx.setStorageSync(storageKey, cache);
+}
+module.exports = { resolve, assetId, registerOriginal, forget };

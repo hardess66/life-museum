@@ -211,10 +211,10 @@ Page(readablePage(Object.assign({}, base, inlineVoice.methods, {
     try { this.assertContext(); this._repo.setGuidedSmart(this._id, enabled); this.reload(); this.setData({ notice: enabled ? '智能追问已开启，从下一次回答开始。' : '已切换基础引导，记录和保存照常可用。' }); }
     catch (e) { this.setData({ error: e.message }); }
   },
-  save() { if (this.flush(false)) wx.showToast({ title: '讲述已保存', icon: 'success' }); },
+  save() { if (this.flush(false)) wx.showToast({ title: '已保存到本机', icon: 'success' }); },
   more() {
     if (this.data.asking || this.data.extracting || this.data.voiceBusy || !this._id) return;
-    wx.showActionSheet({ itemList: ['先存下来', this.data.smart ? '关闭智能追问' : '开启智能追问', '查看原文与原声', this.data.voiceControl === 'hold' ? '改用点击录音' : '改用按住说话', '调整阅读字号'], success: result => {
+    wx.showActionSheet({ itemList: ['保存到本机', this.data.smart ? '关闭智能追问' : '开启智能追问', '查看原文与原声', this.data.voiceControl === 'hold' ? '改用点击录音' : '改用按住说话', '调整阅读字号'], success: result => {
       if (!this._active) return;
       if (result.tapIndex === 0) this.save();
       else if (result.tapIndex === 1) this.toggleSmart();
@@ -253,7 +253,7 @@ Page(readablePage(Object.assign({}, base, inlineVoice.methods, {
       if (!this._active || epoch !== this._epoch) return;
       this.assertContext();
       if (result.inputVersion !== record.inputVersion) throw new Error('整理结果关联的版本不正确，请重试');
-      this._repo.storeBatch(record.id, record.inputVersion, record.currentText, result.events, false); this.reload();
+      this._repo.storeBatch(record.id, record.inputVersion, record.currentText, result.events); this.reload();
       this.setData({ scrollTarget: 'story-preview', notice: '故事草稿已整理，请核对后再入馆。' });
       this.scrollLatest();
     } catch (e) { if (this._active && epoch === this._epoch) this.setData({ error: e.message, canManualOrganize: true }); }

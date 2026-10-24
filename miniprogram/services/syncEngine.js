@@ -1,7 +1,9 @@
+const { removeRecords } = require('./recordDeletion');
 const { initial, uid } = require('./repository');
 const { METHODS, applyOperation, clone, failure } = require('./operations');
 function createSyncEngine({ context, vault, remote, prepareAudio, onAudioSynced = () => {}, onChange = () => {} }) {
   const scope = 'person_' + context.userId + '_' + context.personId;
+  let deleting = false;
   let running = null, timer = null, lastError = '', lastCheckedAt = 0;
   const empty = () => { const state = Object.assign(initial(), { person: clone(context.person) }); return { revision: 0, baseState: state, state: clone(state), operations: [], localAudio: {}, archives: [], lastSyncAt: null, conflict: null }; };
   const load = () => vault.read(scope) || empty();
@@ -10,6 +12,7 @@ function createSyncEngine({ context, vault, remote, prepareAudio, onAudioSynced 
   function read() { return clone(load().state); }
   function schedule() { clearTimeout(timer); timer = setTimeout(() => sync().catch(() => {}), 2200); }
   function invoke(method, args) {
+    if (deleting) failure('DELETE_PENDING', '正在删除记录，请稍候');
     const value = load();
     if (method === 'applyTranscript') { const record = value.state.records.find(x => x.id === args[0]); if (record && value.localAudio[args[0]] === args[2]) args[2] = record.audioPath; }
     const operation = { id: uid('op'), method, args: clone(args) };
@@ -18,7 +21,27 @@ function createSyncEngine({ context, vault, remote, prepareAudio, onAudioSynced 
     if (method === 'attachAudio' && !String(args[1]).startsWith('cloud://')) value.localAudio[args[0]] = args[1];
     save(value); schedule(); return applied.result;
   }
+  function purgeLocal(ids) {
+    if (!ids || !ids.length) return;
+    const removed = new Set(ids), paths = new Set(), files = new Set(), visited = new Set(), updates = [];
+    function scrub(target) {
+      if (visited.has(target)) return; visited.add(target);
+      const value = vault.read(target); if (!value) return;
+      for (const state of [value.state, value.baseState, value.conflict && value.conflict.state].filter(Boolean)) {
+        for (const r of state.records) if (removed.has(r.id) && r.audioPath) (String(r.audioPath).startsWith('cloud://') ? files : paths).add(r.audioPath);
+        removeRecords(state, ids);
+      }
+      value.operations = (value.operations || []).filter(op => !ids.some(id => JSON.stringify(op.args).includes(id)));
+      for (const id of ids) { if (value.localAudio && value.localAudio[id]) { paths.add(value.localAudio[id]); delete value.localAudio[id]; } }
+      updates.push([target, value]);
+      for (const archive of value.archives || []) scrub(archive.scope);
+    }
+    scrub(scope);
+    require('./media').forget([...files], [...paths], context.userId);
+    for (const [target, value] of updates) vault.write(target, value);
+  }
   async function download(manifest) {
+    purgeLocal(manifest.deletedRecords);
     if (!manifest.chunks.length) return Object.assign(initial(), { person: clone(manifest.person) });
     let text = '';
     for (let i = 0; i < manifest.chunks.length; i += 8) {
@@ -31,7 +54,10 @@ function createSyncEngine({ context, vault, remote, prepareAudio, onAudioSynced 
   }
   async function markConflict(message) {
     const { manifest } = await remote('manifest', { personId: context.personId }), state = await download(manifest);
-    const value = load(); value.conflict = { revision: manifest.revision, state, message, at: Date.now() }; save(value);
+    const value = load();
+    if (!value.operations.length) { Object.assign(value, { revision: manifest.revision, state, baseState: clone(state), conflict: null, lastSyncAt: Date.now() }); }
+    else value.conflict = { revision: manifest.revision, state, message, at: Date.now() };
+    save(value);
   }
   async function run() {
     clearTimeout(timer); lastError = ''; onChange();
@@ -49,7 +75,7 @@ function createSyncEngine({ context, vault, remote, prepareAudio, onAudioSynced 
       }
       let response;
       try { response = await remote('mutate', { personId: context.personId, baseRevision: value.revision, operation: op }); }
-      catch (e) { if (e.code === 'CONFLICT') await markConflict(e.message); throw e; }
+      catch (e) { if (e.code === 'CONFLICT') { await markConflict(e.message); if (!load().conflict) continue; } throw e; }
       const canonical = await download(response.manifest);
       value = load();
       if (!value.operations[0] || value.operations[0].id !== op.id) failure('SYNC_CHANGED', '同步队列已变化，请重试');
@@ -70,6 +96,7 @@ function createSyncEngine({ context, vault, remote, prepareAudio, onAudioSynced 
     lastCheckedAt = Date.now(); return read();
   }
   function sync() {
+    if (deleting) return Promise.reject(Object.assign(new Error('正在删除记录，请稍候'), { code: 'DELETE_PENDING' }));
     if (running) return running;
     running = run().catch(e => { lastError = e.message; throw e; }).finally(() => { running = null; onChange(); }); return running;
   }
@@ -85,6 +112,17 @@ function createSyncEngine({ context, vault, remote, prepareAudio, onAudioSynced 
       throw e;
     }
   }
+  async function deleteRecord(recordId) {
+    clearTimeout(timer);
+    try { await sync(); } catch (e) { if (e.code !== 'DELETE_PENDING') throw e; }
+    deleting = true;
+    try {
+    const response = await remote('deleteRecord', { personId: context.personId, recordId, baseRevision: load().revision });
+    const canonical = await download(response.manifest), value = load();
+    value.baseState = canonical; value.state = replay(canonical, value.operations); value.revision = response.manifest.revision;
+    value.conflict = null; value.lastSyncAt = Date.now(); save(value); return read();
+    } finally { deleting = false; }
+  }
   function resolve(choice) {
     const value = load(); if (!value.conflict) return;
     const archive = scope + '_conflict_' + Date.now(); vault.write(archive, value); value.archives.push({ scope: archive, at: Date.now() });
@@ -94,7 +132,7 @@ function createSyncEngine({ context, vault, remote, prepareAudio, onAudioSynced 
     Object.assign(value, { baseState: remoteState, revision, operations, state, conflict: null }); save(value); schedule();
   }
   function status() { const value = load(); return { pending: value.operations.length, syncing: !!running, conflict: !!value.conflict, error: lastError, lastSyncAt: Math.max(lastCheckedAt, value.lastSyncAt || 0), label: value.conflict ? '有同步冲突' : running ? '正在同步' : value.operations.length ? '已保存本机 · 等待同步' : lastError ? '云端暂不可用 · 本机可读' : value.lastSyncAt ? '已同步到云端' : '等待首次同步' }; }
-  const engine = { read, sync, commit, resolve, status, journal: () => clone(load()), context, dispose() { clearTimeout(timer); } };
+  const engine = { read, sync, commit, deleteRecord, resolve, status, journal: () => clone(load()), context, dispose() { clearTimeout(timer); } };
   METHODS.forEach(method => { engine[method] = (...args) => invoke(method, args); });
   return engine;
 }

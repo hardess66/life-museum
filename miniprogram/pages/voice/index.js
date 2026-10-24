@@ -9,6 +9,12 @@ const { recordPermissionError } = require('../../services/recordPermission');
 const base = editorDefinition('voice');
 Page(readablePage(Object.assign({}, base, {
   data: Object.assign({}, base.data, { seconds: 0, clock: '00:00', recording: false, starting: false, savingAudio: false, canRetryAudio: false, audioError: '', audioLocation: '', playing: false, loadingAudio: false, transcribing: false, needSettings: false, authorizing: false, showPrivacy: false, privacyName: '小程序隐私保护指引' }),
+  beforeDeleteRecord() {
+    clearTimeout(this._draftTimer);
+    if (this._player) this._player.stop();
+    this.setData({ playing: false });
+  },
+  recordDeleted() { this._id = null; this._dirty = false; this.setData({ record: null }); },
   onLoad(q) {
     base.onLoad.call(this, q); this._recorder = getRecorderService();
     const linkage = this.data.record && this.data.record.guidanceParent;

@@ -7,8 +7,8 @@ if (!fs.existsSync(cli)) throw new Error('请先按部署说明安装 CloudBase 
 let args;
 if (process.argv[2] === '--configure-ai') {
   const envId = require('../miniprogram/config').CLOUD_ENV_ID;
-  const env = require('../server/node_modules/dotenv').parse(fs.readFileSync(path.join(root, 'server/.env')));
-  if (!(env.AI_API_KEY || '').trim()) throw new Error('server/.env 尚未填写 AI_API_KEY');
+  const env = require('node:util').parseEnv(fs.readFileSync(path.join(root, 'deploy/.env'), 'utf8'));
+  if (!(env.AI_API_KEY || '').trim()) throw new Error('deploy/.env 尚未填写 AI_API_KEY');
   const values = {
     AI_API_KEY: env.AI_API_KEY.trim(),
     AI_BASE_URL: env.AI_BASE_URL || 'https://dashscope.aliyuncs.com/compatible-mode/v1',

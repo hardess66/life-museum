@@ -16,7 +16,7 @@ const media = {
     const { url, token, authorization, fileId, cosFileId } = result.data;
     return { url, token, authorization, fileID: fileId, cosFileID: cosFileId, cloudPath };
   },
-  async remove(fileID) { await cloud.deleteFile({ fileList: [fileID] }); },
+  async remove(fileID) { const r = await cloud.deleteFile({ fileList: [fileID] }); const item = r.fileList && r.fileList[0]; if (!item || (item.status !== 0 && !/not.?exist|not.?found/i.test(item.errMsg || ''))) throw new Error('云端文件删除失败，请重试'); },
   async upload(cloudPath, fileContent) { return (await cloud.uploadFile({ cloudPath, fileContent })).fileID; },
   matches(fileID, path) { const match = /^cloud:\/\/([^/]+)\/(.+)$/.exec(fileID); const env = process.env.TCB_ENV || process.env.SCF_NAMESPACE; return !!match && !!env && (match[1] === env || match[1].startsWith(env + '.')) && match[2] === path; },
   async download(fileID) { return (await cloud.downloadFile({ fileID })).fileContent; },
@@ -25,7 +25,7 @@ const media = {
 ai.guide = input => adapter.guide(input);
 ai.guideVersion = 'life-guide-v1:' + (process.env.AI_TEXT_MODEL || 'qwen3.7-flash');
 const service = createService(createStore(cloud.database()), media, ai);
-const SAFE_CODES = new Set(['AI_PROCESSING', 'AUTH_CHANGED', 'INVALID_SNAPSHOT', 'IMPORT_TARGET_USED', 'EMPTY_AUDIO', 'LOGIN_REQUIRED', 'VALIDATION_ERROR', 'FORBIDDEN', 'NOT_FOUND', 'INVALID_OPERATION', 'PERSON_SIZE_LIMIT', 'CONFLICT', 'NODE_LIMIT', 'INVALID_ASSET', 'INVALID_AUDIO', 'STALE_INPUT', 'ALREADY_CONFIRMED', 'EMPTY_SELECTION', 'REPLACE_REQUIRED', 'NO_PERSON', 'EMPTY_RECORD', 'AUDIO_EXISTS', 'TRANSCRIPT_EXISTS', 'EMPTY_TRANSCRIPT', 'TEXT_TOO_LONG', 'OPERATION_REUSED', 'AI_DAILY_LIMIT', 'CLOUD_DATA_ERROR', 'FAMILY_LIMIT', 'PERSON_LIMIT']);
+const SAFE_CODES = new Set(['DELETE_PENDING', 'RECORD_DELETED', 'AI_PROCESSING', 'AUTH_CHANGED', 'INVALID_SNAPSHOT', 'IMPORT_TARGET_USED', 'EMPTY_AUDIO', 'LOGIN_REQUIRED', 'VALIDATION_ERROR', 'FORBIDDEN', 'NOT_FOUND', 'INVALID_OPERATION', 'PERSON_SIZE_LIMIT', 'CONFLICT', 'NODE_LIMIT', 'INVALID_ASSET', 'INVALID_AUDIO', 'STALE_INPUT', 'ALREADY_CONFIRMED', 'EMPTY_SELECTION', 'REPLACE_REQUIRED', 'NO_PERSON', 'EMPTY_RECORD', 'AUDIO_EXISTS', 'TRANSCRIPT_EXISTS', 'EMPTY_TRANSCRIPT', 'TEXT_TOO_LONG', 'OPERATION_REUSED', 'AI_DAILY_LIMIT', 'CLOUD_DATA_ERROR', 'FAMILY_LIMIT', 'PERSON_LIMIT']);
 exports.main = async event => {
   const context = cloud.getWXContext(), userId = context.OPENID && context.APPID ? id('user', context.APPID + ':' + context.OPENID) : null;
   if (event && event.Type === 'Timer' && !context.OPENID) return service.maintenance();

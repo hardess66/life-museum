@@ -63,7 +63,7 @@ function createRepository(storage, options = {}) {
       return transaction(s => {
         if (!s.person) error('NO_PERSON', '请先建立人物档案');
         if (!['text', 'voice'].includes(sourceType)) error('VALIDATION_ERROR', '记录类型不正确');
-        const r = { id: uid('record'), personId: s.person.id, sourceType, title: '', originalText: null, originalTranscript: null, currentText: '', inputVersion: 1, audioPath: null, audioDuration: 0, status: 'draft', isExample: false, createdAt: Date.now(), updatedAt: Date.now(), savedAt: null };
+        const r = { id: uid('record'), personId: s.person.id, sourceType, title: '', originalText: null, originalTranscript: null, currentText: '', inputVersion: 1, audioPath: null, audioDuration: 0, status: 'draft', createdAt: Date.now(), updatedAt: Date.now(), savedAt: null };
         if (guidanceParentId) {
           const parent = recordIn(s, guidanceParentId);
           if (sourceType !== 'voice' || !parent.guidance || parent.personId !== r.personId) error('VALIDATION_ERROR', '语音回答所属的对话不正确');
@@ -76,7 +76,7 @@ function createRepository(storage, options = {}) {
       return transaction(s => {
         if (!s.person) error('NO_PERSON', '请先建立人物档案');
         const topic = topicFor(topicId), now = Date.now();
-        const r = { id: uid('record'), personId: s.person.id, sourceType: 'text', title: topic.label + '里的记忆', originalText: null, originalTranscript: null, currentText: '', inputVersion: 1, audioPath: null, audioDuration: 0, status: 'draft', isExample: false, createdAt: now, updatedAt: now, savedAt: null,
+        const r = { id: uid('record'), personId: s.person.id, sourceType: 'text', title: topic.label + '里的记忆', originalText: null, originalTranscript: null, currentText: '', inputVersion: 1, audioPath: null, audioDuration: 0, status: 'draft', createdAt: now, updatedAt: now, savedAt: null,
           guidance: { topic: topic.id, version: 1, smart: false, draft: '', messages: [{ id: uid('message'), role: 'assistant', content: topic.opening, kind: 'basic' }] } };
         s.records.unshift(r); return r;
       });
@@ -162,13 +162,13 @@ function createRepository(storage, options = {}) {
         r.originalTranscript = text; r.originalText = text; r.currentText = text; r.inputVersion += 1; r.updatedAt = Date.now(); refreshStatus(s, r); return r;
       });
     },
-    storeBatch(id, inputVersion, inputTextSnapshot, events, isExample) {
+    storeBatch(id, inputVersion, inputTextSnapshot, events) {
       return transaction(s => {
         const r = recordIn(s, id);
         if (r.inputVersion !== inputVersion || r.currentText !== inputTextSnapshot) error('STALE_INPUT', '内容已修改，请重新提取');
         if (!inputTextSnapshot.trim() || !Array.isArray(events) || events.length > 30) error('VALIDATION_ERROR', '整理结果格式不正确');
         events.forEach(e => validateEvent(e, inputTextSnapshot));
-        const b = { id: uid('batch'), recordId: id, inputVersion, inputTextSnapshot, isExample: !!isExample, createdAt: Date.now(), confirmedAt: null, candidates: events.map(e => Object.assign(clone(e), { id: uid('candidate'), selected: true, status: 'pending' })) };
+        const b = { id: uid('batch'), recordId: id, inputVersion, inputTextSnapshot, createdAt: Date.now(), confirmedAt: null, candidates: events.map(e => Object.assign(clone(e), { id: uid('candidate'), selected: true, status: 'pending' })) };
         s.batches.push(b); refreshStatus(s, r); return b;
       });
     },
@@ -204,7 +204,7 @@ function createRepository(storage, options = {}) {
           if (!c.selected) return;
           const existing = s.events.find(e => e.batchId === b.id && e.candidateId === c.id);
           if (existing) return;
-          const e = Object.assign(clone(c), { id: uid('event'), candidateId: c.id, personId: r.personId, museumId: museum.id, recordId: r.id, batchId: b.id, status: 'confirmed', isExample: r.isExample || b.isExample, confirmedAt: Date.now(), updatedAt: Date.now() });
+          const e = Object.assign(clone(c), { id: uid('event'), candidateId: c.id, personId: r.personId, museumId: museum.id, recordId: r.id, batchId: b.id, status: 'confirmed', confirmedAt: Date.now(), updatedAt: Date.now() });
           delete e.selected; s.events.push(e); created.push(e);
         });
         b.confirmedAt = Date.now(); refreshStatus(s, r); return created;
@@ -230,19 +230,11 @@ function createRepository(storage, options = {}) {
         const c = Object.assign(clone(e), { id: uid('candidate'), status: 'pending', selected: true });
         ['personId', 'museumId', 'recordId', 'batchId', 'candidateId', 'confirmedAt', 'updatedAt'].forEach(k => delete c[k]);
         const original = batchIn(s, e.batchId);
-        s.batches.push({ id: uid('batch'), recordId: r.id, inputVersion: original.inputVersion, inputTextSnapshot: original.inputTextSnapshot, candidates: [c], restore: true, isExample: !!e.isExample, createdAt: Date.now(), confirmedAt: null });
+        s.batches.push({ id: uid('batch'), recordId: r.id, inputVersion: original.inputVersion, inputTextSnapshot: original.inputTextSnapshot, candidates: [c], restore: true, createdAt: Date.now(), confirmedAt: null });
         refreshStatus(s, r); return e;
       });
     },
-    loadExample(fixture) {
-      return transaction(s => {
-        if (!s.person) error('NO_PERSON', '请先建立人物档案');
-        const found = s.records.find(r => r.exampleKey === fixture.key); if (found) return found;
-        const r = { id: uid('record'), personId: s.person.id, sourceType: 'text', title: fixture.title, originalText: fixture.text, originalTranscript: null, currentText: fixture.text, inputVersion: 1, audioPath: null, audioDuration: 0, status: 'pending', isExample: true, exampleKey: fixture.key, createdAt: Date.now(), updatedAt: Date.now(), savedAt: Date.now() };
-        fixture.events.forEach(e => validateEvent(e, fixture.text));
-        s.records.unshift(r); s.batches.push({ id: uid('batch'), recordId: r.id, inputVersion: 1, inputTextSnapshot: fixture.text, isExample: true, candidates: fixture.events.map(e => Object.assign(clone(e), { id: uid('candidate'), selected: true, status: 'pending' })), createdAt: Date.now(), confirmedAt: null }); return r;
-      });
-    }
+
   };
 }
 let instance;

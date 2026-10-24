@@ -2,7 +2,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const root = path.resolve(__dirname, '..');
-const sources = ['miniprogram', 'server', 'tests', 'scripts', 'cloudfunctions/lifeMuseum', 'deploy'];
+const sources = ['miniprogram', 'scripts', 'cloudfunctions/lifeMuseum', 'deploy'];
 let checked = 0;
 function walk(dir) {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {

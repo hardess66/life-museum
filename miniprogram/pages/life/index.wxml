@@ -2,13 +2,11 @@
   <view wx:if="{{error}}" class="error">{{error}}<button bindtap="reload">重新加载</button></view>
   <block wx:if="{{person}}">
     <button class="person-switch" bindtap="family" hover-class="pressed"><view class="initial">{{initial}}</view><view class="grow"><view class="person-name">{{person.name}}</view><view class="small">{{count ? '已珍藏 ' + count + ' 段往事' : '从一段往事开始'}}</view></view><text class="switch-label">切换 ›</text></button>
-    <view class="home-intro invitation"><view class="eyebrow">人生博物馆</view><view class="home-title">把记得的，<text class="title-blue">慢慢说出来。</text></view><view class="muted">聊一段往事，留住一个难忘的时刻。</view></view>
+    <view class="home-intro invitation"><view class="eyebrow">人生博物馆</view><view class="home-title">把记得的，<text class="title-blue">慢慢说出来。</text></view></view>
     <button class="primary speak-entry begin-chat" bindtap="begin" hover-class="pressed"><view class="mic-box"><image class="ui-icon large-icon" src="/assets/ui/mic-white.png" mode="aspectFit" aria-hidden="true" /></view><view class="grow"><view class="entry-title">开始聊聊</view><view class="entry-sub">说说往事，我帮你慢慢记录</view></view><image class="ui-icon " src="/assets/ui/chevron-white.png" mode="aspectFit" aria-hidden="true" /></button>
     <view class="quick-actions direct-entry"><button bindtap="write" hover-class="pressed"><image class="ui-icon " src="/assets/ui/edit-blue.png" mode="aspectFit" aria-hidden="true" /><text>写一段文字</text></button><button bindtap="speak" hover-class="pressed"><image class="ui-icon " src="/assets/ui/mic-blue.png" mode="aspectFit" aria-hidden="true" /><text>直接录音</text></button></view>
     <button wx:if="{{resume}}" class="resume-row" bindtap="continueStory" hover-class="pressed"><view class="grow"><view class="resume-label">接着上次，继续记录</view><view class="resume-title">{{resume.title}}</view></view><text>›</text></button>
-    <view class="section-head"><view class="subheading">留住的时光</view><text class="link" bindtap="museum">全部往事 ›</text></view>
-    <view wx:if="{{!count}}" class="empty home-empty"><view class="empty-line"></view><view class="item-title">平凡的日子，也值得珍藏</view><view class="muted">家人的一句话、儿时的一个夏天，<text>\n</text>想起哪一段，就从哪一段开始。</view></view>
-    <view wx:for="{{recent}}" wx:key="id" class="story-row" data-id="{{item.id}}" bindtap="detail" hover-class="pressed"><view class="story-meta"><text>{{item.timeLabel}}</text><text>{{item.type}}</text></view><view class="item-title">{{item.title}}</view><view class="story-excerpt">{{item.summary}}</view><text wx:if="{{item.isExample}}" class="pill example">示例</text></view>
+    <view wx:for="{{recent}}" wx:key="id" class="story-row" data-id="{{item.id}}" bindtap="detail" hover-class="pressed"><view class="story-meta"><text>{{item.timeLabel}}</text><text>{{item.type}}</text></view><view class="item-title">{{item.title}}</view><view class="story-excerpt">{{item.summary}}</view></view>
     <view class="home-footer"><text class="link" bindtap="sync">{{syncLabel}} ›</text></view>
   </block>
 </view>

@@ -1,13 +1,13 @@
 <view class="page login-page" style="{{readingStyle}}">
-  <view class="eyebrow">LIFE MUSEUM · 家人的记忆</view>
+  <view class="eyebrow">人生博物馆 · 家人的记忆</view>
   <view class="memory-mark"><view class="ring ring-one"></view><view class="ring ring-two"></view><view class="ring ring-three"></view><text>家</text></view>
-  <view class="heading">把一家人的故事，<text>
-</text>留在一起。</view>
-  <view class="muted intro">为父母、祖辈，也为自己，<text>
-</text>珍藏那些值得记住的时刻。</view>
-  <view class="card section"><view class="subheading">登录后，记忆随你同行</view><view class="muted">家族档案与故事同步到云端，换一台手机，也能继续记录。每位成员可珍藏 100 个人生节点。</view></view>
+  <view class="heading">把一家人的故事，<text>\n</text>留在一起。</view>
+  <view class="muted intro">为父母、祖辈，也为自己，珍藏值得记住的时刻。</view>
+  <view class="login-status section">
+    <view class="subheading">{{busy ? '正在验证微信身份…' : error ? '暂时未能登录' : '使用微信身份继续'}}</view>
+    <view class="muted">{{busy ? '正在连接你的记忆册，请稍候。' : '无需手机号或密码，故事与你的微信身份关联。'}}</view>
+  </view>
   <view wx:if="{{error}}" class="error">{{error}}</view>
-  <button class="primary" bindtap="login" loading="{{busy}}" disabled="{{busy}}">{{busy ? '正在验证微信身份…' : '微信登录 / 注册'}}</button>
-  <view class="note small">首次使用将在下一步填写昵称并建立档案；已有账号会恢复你的家族记忆册。</view>
-  <view class="note small">登录用于识别你的账号与家族资料权限，无需提供手机号。文字与语音由你选择，仅主动转写或整理时调用 AI。</view>
+  <button class="primary" bindtap="login" loading="{{busy}}" disabled="{{busy}}">{{busy ? '正在登录…' : error ? '重新登录' : '微信登录'}}</button>
+  <view class="note small">首次使用登录后建立记忆册；已有资料会自动恢复。昵称只用于显示，不影响账号识别。</view>
 </view>

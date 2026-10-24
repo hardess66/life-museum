@@ -1,7 +1,7 @@
 {
   "pages": [
-    "pages/life/index",
     "pages/login/index",
+    "pages/life/index",
     "pages/register/index",
     "pages/family/index",
     "pages/sync/index",

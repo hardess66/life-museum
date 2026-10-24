@@ -1,6 +1,5 @@
-server/node_modules/
+**/node_modules/
 cloudfunctions/*/node_modules/
-server/.env
 *.log
 .checks/
 project.private.config.json

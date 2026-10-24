@@ -25,5 +25,5 @@ Page(readablePage({
     } catch (error) { this.setData({ error: error.message || '暂时无法完成，请重试' }); wx.pageScrollTo({ scrollTop: 0, duration: 200 }); }
     finally { this.setData({ onboardingBusy: false }); }
   },
-  logout() { account.logout(); wx.reLaunch({ url: '/pages/login/index' }); }
+  logout() { account.logout(); wx.reLaunch({ url: '/pages/login/index?manual=1' }); }
 }));

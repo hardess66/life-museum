@@ -1,10 +1,10 @@
 <view class="page" style="{{readingStyle}}">
-  <view class="eyebrow">{{families.length ? '一家人的人生' : '微信身份已验证 · 首次使用'}}</view>
-  <view class="row between"><view class="heading">{{families.length ? '家族记忆册' : '欢迎，把故事留在这里'}}</view><text wx:if="{{families.length}}" class="link" bindtap="toggleCreate">＋ 新家族</text></view>
-  <view class="muted">{{families.length ? '选一位家人，继续珍藏他的故事。' : '填写你的昵称，再从一位家人或自己开始。'}}</view>
+  <view class="eyebrow">一家人的人生</view>
+  <view class="row between"><view class="heading">家族记忆册</view><text wx:if="{{families.length}}" class="link" bindtap="toggleCreate">＋ 新家族</text></view>
+  <view class="muted">{{families.length ? '选一位家人，继续珍藏他的故事。' : '读取家族资料后，就可以继续记录。'}}</view>
   <view wx:if="{{loading}}" class="muted small section">正在读取你的云端档案…</view>
   <view wx:if="{{error}}" class="error">{{error}}<button class="section" bindtap="reload" loading="{{loading}}">重新连接</button></view>
-  <form wx:if="{{!families.length}}" class="onboarding section" bindsubmit="register">
+  <form wx:if="{{!families.length && !loading && !error}}" class="onboarding section" bindsubmit="register">
     <view class="setup-step"><view class="step-number">01</view><view class="subheading">完善你的账号</view></view>
     <view class="field-label">你的昵称</view>
     <input name="nickname" type="nickname" value="{{nickname}}" data-field="nickname" bindinput="onboardingInput" bindblur="onboardingInput" maxlength="32" placeholder="填写或选择微信昵称" />

@@ -10,5 +10,5 @@ Page(readablePage({
   profile() { openPage(this, { url: '/pages/profile/index' }); }, records() { openPage(this, { url: '/pages/records/index' }); },
   family() { openPage(this, { url: '/pages/family/index' }); }, sync() { openPage(this, { url: '/pages/sync/index' }); },
   async check() { if (this.data.checking) return; this.setData({ checking: true }); try { const r = await api.health(); this.setData({ health: r.aiConfigured ? '云服务可用 · 千问已配置' : '云服务可用 · 请配置千问密钥' }); } catch (e) { this.setData({ health: e.message }); } finally { this.setData({ checking: false }); } },
-  async logout() { const r = await modal({ title: '退出登录', content: '本机草稿按账号隔离保留，下次登录可继续。未同步内容不会自动出现在其他设备。' }); if (r.confirm) { account.logout(); wx.reLaunch({ url: '/pages/login/index' }); } }
+  async logout() { const r = await modal({ title: '退出登录', content: '本机草稿按账号隔离保留，下次登录可继续。未同步内容不会自动出现在其他设备。' }); if (r.confirm) { account.logout(); wx.reLaunch({ url: '/pages/login/index?manual=1' }); } }
 }));

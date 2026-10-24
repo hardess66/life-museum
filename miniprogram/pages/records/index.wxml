@@ -9,7 +9,7 @@
   <block wx:else>
     <view class="library-count">{{query ? '找到' : '共'}} {{resultCount}} 段记录</view>
     <view class="record-list"><view wx:for="{{records}}" wx:key="id" class="record-card" data-id="{{item.id}}" bindtap="detail" hover-class="pressed" aria-role="button" aria-label="{{item.title}}，{{item.statusLabel}}，{{item.openLabel}}">
-      <view class="record-meta"><text>{{item.kind}} · {{item.statusLabel}}</text><text>{{item.dateLabel}}</text></view><view class="item-title">{{item.title}}</view><view class="record-snippet">{{item.snippet}}</view><view class="record-bottom"><text wx:if="{{item.isExample}}" class="pill example">示例</text><text class="record-open">{{item.openLabel}} ›</text></view>
+      <view class="record-meta"><text>{{item.kind}} · {{item.statusLabel}}</text><text>{{item.dateLabel}}</text></view><view class="item-title">{{item.title}}</view><view class="record-snippet">{{item.snippet}}</view><view class="record-bottom"><text class="record-open">{{item.openLabel}} ›</text></view>
     </view></view>
     <button wx:if="{{hasMore}}" class="secondary section load-more" bindtap="more">再看20段</button><view wx:else class="footer-note">{{query ? '以上是搜索到的记录' : '讲过的故事，都在这里'}}</view>
   </block>

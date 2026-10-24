@@ -1,1 +1,6 @@
-{"navigationBarTitleText":"录下原声"}
+{
+  "navigationBarTitleText": "录下原声",
+  "usingComponents": {
+    "delete-record": "/components/delete-record/index"
+  }
+}

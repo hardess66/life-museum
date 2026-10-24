@@ -6,16 +6,21 @@ const { MAX_VOICE_SOURCES, voiceSources } = require('./guidance');
 const api = require('./apiClient');
 const { updateView } = require('../utils/view');
 
-const data = { voiceMode: false, voiceBusy: false, voiceRecording: false, voiceStarting: false, voiceSaving: false, voiceTranscribing: false, voiceCancel: false, voiceSeconds: 0, voiceClock: '00:00', voiceError: '', voiceHint: '', voicePending: null, voiceRetryAudio: false, voiceNeedSettings: false, voicePrivacy: false, voicePrivacyName: '小程序隐私保护指引', voiceDraftCount: 0, voiceBars: Array.from({ length: 27 }, (_, i) => ({ id: i, delay: (i % 7) * -110 })) };
+const data = { voiceMode: false, inputFocus: false, voiceBusy: false, voiceRecording: false, voiceStarting: false, voiceSaving: false, voiceTranscribing: false, voiceCancel: false, voiceSeconds: 0, voiceClock: '00:00', voiceError: '', voiceHint: '', voicePending: null, voiceRetryAudio: false, voiceNeedSettings: false, voicePrivacy: false, voicePrivacyName: '小程序隐私保护指引', voiceDraftCount: 0, voiceBars: Array.from({ length: 27 }, (_, i) => ({ id: i, delay: (i % 7) * -110 })) };
 function y(event) { const touch = event && (event.touches && event.touches[0] || event.changedTouches && event.changedTouches[0]); return touch && Number(touch.clientY); }
 function clock(seconds) { return String(Math.floor(seconds / 60)).padStart(2, '0') + ':' + String(seconds % 60).padStart(2, '0'); }
 const methods = {
   voice() {
     if (this.data.voiceBusy) return;
-    this.setData({ voiceMode: !this.data.voiceMode, voiceError: '', voiceHint: '' });
-    if (wx.hideKeyboard) wx.hideKeyboard();
+    const voiceMode = !this.data.voiceMode;
+    this.setData({ voiceMode, inputFocus: false, voiceError: '', voiceHint: '' }, () => {
+      if (!voiceMode && this._active) this.setData({ inputFocus: true });
+    });
+    if (voiceMode && wx.hideKeyboard) wx.hideKeyboard();
     this.afterLayout(() => { this.measureScroll(); if (this._followTail) this.scrollLatest(); });
   },
+  inputFocused() { this.setData({ inputFocus: true }); },
+  inputBlurred() { this.setData({ inputFocus: false }); },
   bindInlineRecorder(session) {
     if (this._voiceUnsubscribe) this._voiceUnsubscribe();
     this._inlineRecorder = this._inlineRecorder || getRecorderService(); this._voiceSession = session;

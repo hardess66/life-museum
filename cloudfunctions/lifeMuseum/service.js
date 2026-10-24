@@ -2,6 +2,7 @@ const crypto = require('node:crypto');
 const zlib = require('node:zlib');
 const { validateSnapshot } = require('./snapshot');
 const { applyOperation, clone, failure } = require('./shared/services/operations');
+const { removeRecords } = require('./shared/services/recordDeletion');
 const { initial } = require('./shared/services/repository');
 const { GuideInput, validateGuideReply } = require('./ai/guide');
 const hash = text => crypto.createHash('sha256').update(text).digest('hex');
@@ -18,12 +19,13 @@ function pack(state) {
 }
 function createService(store, media, ai) {
   const authId = context => { if (!context || !context.OPENID || !context.APPID) failure('LOGIN_REQUIRED', '请先通过微信登录'); return id('user', context.APPID + ':' + context.OPENID); };
-  async function access(userId, personId) {
+  async function access(userId, personId, deleting = false) {
     if (!validId(personId)) failure('VALIDATION_ERROR', '人物标识不正确');
     const head = await store.get('people', personId);
     if (!head) failure('NOT_FOUND', '人物不存在');
     const member = await store.get('memberships', id('membership', head.familyId + ':' + userId));
     if (!member) failure('FORBIDDEN', '你没有访问这个家族的权限');
+    if (head.purgeRecord && !deleting) failure('DELETE_PENDING', '正在同步删除记录，请稍后重试');
     return { head, member };
   }
   async function stateFor(head) {
@@ -32,13 +34,18 @@ function createService(store, media, ai) {
     if (chunks.some(x => !x)) failure('CLOUD_DATA_ERROR', '云端材料缺失，请联系管理员恢复备份');
     return JSON.parse(chunks.map(x => x.text).join(''));
   }
-  async function writeChunks(personId, state) {
+  async function writeChunks(personId, state, purging = false) {
     const chunks = pack(state), now = Date.now();
     // 人物命名空间防止通过相同内容的 hash 跨人物读到资料。
-    for (const chunk of chunks) { chunk.id = personId + '_' + chunk.id; await store.set('chunks', chunk.id, { personId, text: chunk.text, touchedAt: now }); }
+    for (const chunk of chunks) { chunk.id = personId + '_' + chunk.id; await store.transaction(async tx => {
+      const current = await tx.get('people', personId);
+      if (current && current.purgeRecord && !purging) failure('DELETE_PENDING', '记录正在删除，请稍后重试');
+      if (current && (current.deletedRecords || []).some(key => state.records.some(r => r.id === key))) failure('RECORD_DELETED', '记录已删除，不能重新提交');
+      await tx.set('chunks', chunk.id, { personId, text: chunk.text, touchedAt: now });
+    }); }
     return chunks.map(x => x.id);
   }
-  const manifest = head => ({ personId: head.id, familyId: head.familyId, revision: head.revision, chunks: head.chunks, person: head.person, nodeCount: head.nodeCount, updatedAt: head.updatedAt });
+  const manifest = head => ({ personId: head.id, familyId: head.familyId, revision: head.revision, deletedRecords: head.deletedRecords || [], chunks: head.chunks, person: head.person, nodeCount: head.nodeCount, updatedAt: head.updatedAt });
   async function catalog(userId) {
     const user = await store.get('users', userId), families = [];
     if (!user) failure('LOGIN_REQUIRED', '请先登录');
@@ -50,7 +57,7 @@ function createService(store, media, ai) {
       for (const personId of family.personIds) { const head = await store.get('people', personId); if (head) people.push({ id: head.id, name: head.person.name, birthYear: head.person.birthYear, person: head.person, nodeCount: head.nodeCount, revision: head.revision }); }
       families.push({ id: family.id, name: family.name, role: member.role, people });
     }
-    return { user: { id: userId, nickname: user.nickname || '', registeredAt: user.registeredAt || null }, families };
+    return { user: { id: userId, openid: user.openid, nickname: user.nickname || '', registeredAt: user.registeredAt || null }, families };
   }
   async function login(userId, context) {
     await store.transaction(async tx => {
@@ -140,6 +147,7 @@ function createService(store, media, ai) {
       const permission = await tx.get('memberships', id('membership', head.familyId + ':' + userId));
       if (!permission || permission.role === 'viewer') failure('FORBIDDEN', '家族编辑权限已变更');
       if (receipt) { if (receipt.digest !== digest || receipt.userId !== userId) failure('OPERATION_REUSED', '同步标识重复'); return; }
+      if (current.purgeRecord) failure('DELETE_PENDING', '记录正在删除，请稍后重试');
       if (current.revision !== head.revision) failure('CONFLICT', '云端资料已更新，本机修改仍保留');
       await tx.set('history', head.id + '_r' + head.revision, { ...head, preservedAt: Date.now() });
       await tx.set('people', head.id, next);
@@ -221,7 +229,7 @@ function createService(store, media, ai) {
     if (cached) return cached;
     try {
       await rateLimit(userId); const result = await work();
-      await store.transaction(async tx => { const lease = await tx.get('aiResults', cacheId); if (lease && lease.token === token) await tx.set('aiResults', cacheId, { personId, result, createdAt: Date.now() }); });
+      await store.transaction(async tx => { const lease = await tx.get('aiResults', cacheId); const current = await tx.get('people', personId); if (current && current.purgeRecord) failure('DELETE_PENDING', '记录正在删除'); if (lease && lease.token === token) await tx.set('aiResults', cacheId, { personId, result, createdAt: Date.now() }); });
       return result;
     } catch (e) {
       await store.transaction(async tx => { const lease = await tx.get('aiResults', cacheId); if (lease && lease.token === token) await tx.remove('aiResults', cacheId); }); throw e;
@@ -232,19 +240,29 @@ function createService(store, media, ai) {
     await store.transaction(async tx => { const meter = await tx.get('usage', key) || { calls: 0, userId, day: today }; if (meter.calls >= 100) failure('AI_DAILY_LIMIT', '今日 AI 调用较多，请明天再试；阅读、记录与同步仍可使用'); meter.calls++; await tx.set('usage', key, meter); });
   }
   async function backup(head) {
+    if (head.purgeRecord) return finishDeletion(head.id);
     const key = head.id + '_r' + head.revision, existing = await store.get('backups', key);
     if (existing) return existing;
     const state = await stateFor(head), json = JSON.stringify(state), digest = hash(json);
     const fileID = await media.upload('life-backups/' + head.familyId + '/' + head.id + '/r' + head.revision + '-' + digest + '.json.gz', zlib.gzipSync(Buffer.from(json)));
     const item = { id: key, personId: head.id, revision: head.revision, nodeCount: head.nodeCount, sha256: digest, fileID, preservedAt: Date.now() };
-    await store.set('backups', key, item); return item;
+    try {
+      await store.transaction(async tx => {
+        const current = await tx.get('people', head.id);
+        if (!current || current.purgeRecord || current.revision !== head.revision) failure('CONFLICT', '资料已变化，请稍后备份');
+        await tx.set('backups', key, item);
+      });
+    } catch (e) { await media.remove(fileID); throw e; }
+    return item;
   }
   async function replaceState(userId, head, state, token, extra = {}) {
+    state = removeRecords(state, head.deletedRecords || []);
     const chunks = await writeChunks(head.id, state), count = state.events.filter(e => e.status === 'confirmed').length;
     const next = { ...head, ...extra, person: state.person, chunks, nodeCount: count, revision: head.revision + 1, updatedAt: Date.now() };
     await store.transaction(async tx => {
       const current = await tx.get('people', head.id), member = await tx.get('memberships', id('membership', head.familyId + ':' + userId));
       if (!member || member.role === 'viewer') failure('FORBIDDEN', '没有编辑权限');
+      if (current.purgeRecord) failure('DELETE_PENDING', '记录正在删除，请稍后重试');
       if (current.revision !== head.revision) failure('CONFLICT', '云端资料已变化，请重新同步后操作');
       await tx.set('history', head.id + '_r' + head.revision, { ...head, preservedAt: Date.now() });
       await tx.set('people', head.id, next);
@@ -291,6 +309,94 @@ function createService(store, media, ai) {
     }
     return replaceState(userId, head, state, 'import_' + data.requestId, { importId: data.requestId });
   }
+
+  async function finishDeletion(personId) {
+    const head = await store.get('people', personId);
+    if (!head || !head.purgeRecord) return;
+    const worker = crypto.randomUUID();
+    const claimed = await store.transaction(async tx => {
+      const current = await tx.get('people', personId);
+      if (!current || !current.purgeRecord) return false;
+      if (current.purgeRecord.worker && current.purgeRecord.until > Date.now()) failure('DELETE_PENDING', '正在清理云端记录，请稍后重试');
+      current.purgeRecord.worker = worker; current.purgeRecord.until = Date.now() + 150000;
+      await tx.set('people', personId, current); return true;
+    });
+    if (!claimed) return;
+    try {
+    const ids = head.deletedRecords || [], job = head.purgeRecord;
+    const retainedAssets = new Set((await stateFor(head)).records.map(r => r.audioAssetId).filter(Boolean));
+    // Rewrite each historical snapshot, retaining every other record.
+    for (const old of await store.all('history', { id: personId })) {
+      const state = removeRecords(await stateFor(old), ids), chunks = await writeChunks(personId, state, true);
+      state.records.forEach(r => { if (r.audioAssetId) retainedAssets.add(r.audioAssetId); });
+      const { _key, ...value } = old;
+      await store.set('history', _key, { ...value, chunks, deletedRecords: ids, nodeCount: state.events.filter(e => e.status === 'confirmed').length });
+    }
+    for (const old of await store.all('backups', { personId })) {
+      const state = removeRecords(JSON.parse(zlib.gunzipSync(await media.download(old.fileID)).toString()), ids);
+      const json = JSON.stringify(state), digest = hash(json);
+      // Overwrite the same private backup path, so retries cannot orphan an old copy.
+      const path = old.fileID.replace(/^cloud:\/\/[^/]+\//, '');
+      await media.upload(path, zlib.gzipSync(Buffer.from(json)));
+      const { _key, ...value } = old;
+      await store.set('backups', _key, { ...value, sha256: digest, nodeCount: state.events.filter(e => e.status === 'confirmed').length });
+    }
+    for (const assetId of job.assets) {
+      if (retainedAssets.has(assetId)) continue;
+      const asset = await store.get('assets', assetId);
+      if (!asset) continue;
+      for (const fileID of new Set([asset.fileID, asset.sourceFileID].filter(Boolean))) await media.remove(fileID);
+      await store.remove('assets', assetId);
+    }
+    for (const row of await store.all('aiResults', { personId })) await store.remove('aiResults', row._key);
+    const keep = new Set(head.chunks);
+    for (const old of await store.all('history', { id: personId })) old.chunks.forEach(key => keep.add(key));
+    for (const row of await store.all('chunks', { personId })) if (!keep.has(row._key)) await store.remove('chunks', row._key);
+    await store.transaction(async tx => {
+      const current = await tx.get('people', personId);
+      if (current.purgeRecord && current.purgeRecord.worker === worker) {
+        delete current.purgeRecord; await tx.set('people', personId, current);
+      }
+    });
+    } finally {
+      await store.transaction(async tx => {
+        const current = await tx.get('people', personId);
+        if (current && current.purgeRecord && current.purgeRecord.worker === worker) {
+          delete current.purgeRecord.worker; delete current.purgeRecord.until;
+          await tx.set('people', personId, current);
+        }
+      });
+    }
+  }
+  async function deleteRecord(userId, data) {
+    const { head, member } = await access(userId, data.personId, true);
+    if (member.role === 'viewer') failure('FORBIDDEN', '没有删除权限');
+    if (!validId(data.recordId)) failure('VALIDATION_ERROR', '记录标识不正确');
+    if (head.purgeRecord) {
+      await finishDeletion(head.id);
+      return deleteRecord(userId, data);
+    }
+    if ((head.deletedRecords || []).includes(data.recordId)) return { manifest: manifest(head) };
+    if (head.revision !== data.baseRevision) failure('CONFLICT', '资料已更新，请同步后重新删除');
+    const before = await stateFor(head);
+    if (!before.records.some(r => r.id === data.recordId)) failure('NOT_FOUND', '记录不存在');
+    const after = removeRecords(clone(before), [data.recordId]);
+    const removed = before.records.filter(r => !after.records.some(x => x.id === r.id));
+    const deletedRecords = [...new Set([...(head.deletedRecords || []), ...removed.map(r => r.id)])];
+    const chunks = await writeChunks(head.id, after);
+    await store.transaction(async tx => {
+      const current = await tx.get('people', head.id);
+      const permission = await tx.get('memberships', id('membership', head.familyId + ':' + userId));
+      if (!permission || permission.role === 'viewer') failure('FORBIDDEN', '没有删除权限');
+      if (current.revision !== head.revision || current.purgeRecord) failure('CONFLICT', '资料已变化，请重新同步后删除');
+      await tx.set('people', head.id, { ...current, chunks, deletedRecords, revision: head.revision + 1,
+        nodeCount: after.events.filter(e => e.status === 'confirmed').length, updatedAt: Date.now(),
+        purgeRecord: { recordId: data.recordId, assets: [...new Set(removed.map(r => r.audioAssetId).filter(Boolean))] } });
+    });
+    await finishDeletion(head.id);
+    return { manifest: manifest(await store.get('people', head.id)) };
+  }
+
   async function maintenance() {
     const cursor = await store.get('maintenance', 'backup_cursor') || {}, page = await store.scan('people', cursor.after || '', 20);
     const results = [];
@@ -313,8 +419,9 @@ function createService(store, media, ai) {
     if (data.action === 'chunks') {
       const { head } = await access(userId, data.personId);
       if (!Array.isArray(data.ids) || data.ids.length > 8 || data.ids.some(x => typeof x !== 'string' || !x.startsWith(head.id + '_') || !/^[a-zA-Z0-9_]{40,140}$/.test(x))) failure('FORBIDDEN', '只能读取当前人物的有效材料');
-      return { chunks: await Promise.all(data.ids.map(async key => { const chunk = await store.get('chunks', key); if (!chunk || chunk.personId !== head.id) failure('CLOUD_DATA_ERROR', '材料缺失'); return { id: key, text: chunk.text }; })) };
+      return { chunks: await Promise.all(data.ids.map(async key => { const chunk = await store.get('chunks', key); if (!head.chunks.includes(key) || !chunk || chunk.personId !== head.id) failure('CLOUD_DATA_ERROR', '材料缺失'); return { id: key, text: chunk.text }; })) };
     }
+    if (data.action === 'deleteRecord') return deleteRecord(userId, data);
     if (data.action === 'mutate') return mutate(userId, data);
     if (data.action === 'importLegacy') return importLegacy(userId, data);
     if (data.action === 'restore') return restore(userId, data);

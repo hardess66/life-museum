@@ -40,7 +40,7 @@ function editorDefinition(sourceType) {
         this._dirty = false; failedDrafts.delete(this._id); if (wx.disableAlertBeforeUnload) wx.disableAlertBeforeUnload(); this.setData({ record, saveState: explicit ? '已保存到本机' : '草稿已保存', error: '' }); return record;
       } catch (e) { failedDrafts.set(this._id, { title: this.data.title, text: this.data.text }); this.setData({ saveState: '保存失败，请重试', error: e.message }); return null; }
     },
-    save() { if (this.flush(true)) wx.showToast({ title: '记录已保存' }); },
+    save() { if (this.flush(true)) wx.showToast({ title: '已保存到本机' }); },
     async extract() {
       if (this.data.extracting) return;
       if (!this.data.text.trim()) { this.setData({ error: '请先写下一段正文，或将原声转成文字' }); return; }
@@ -56,7 +56,7 @@ function editorDefinition(sourceType) {
         // 包括尚未到防抖时间的新输入也先落盘，再做版本比较。
         if (!this.flush(false)) return;
         if (result.inputVersion !== record.inputVersion) throw new Error('整理结果关联的版本不正确，请重试');
-        const batch = getRepository().storeBatch(record.id, record.inputVersion, record.currentText, result.events, false);
+        const batch = getRepository().storeBatch(record.id, record.inputVersion, record.currentText, result.events);
         openPage(this, { url: '/pages/confirm/index?id=' + batch.id });
       } catch (e) { if (this._active && epoch === this._editorEpoch) this.setData({ error: e.message, canManualOrganize: true }); }
       finally { if (epoch === this._editorEpoch) { this._request = null; if (this._active) this.setData({ extracting: false }); } }
@@ -66,7 +66,7 @@ function editorDefinition(sourceType) {
       const record = this.flush(true); if (!record) return;
       try {
         const candidate = { title: record.title || '一段待整理的记忆', type: '日常', time: emptyTime(), location: null, people: [], summary: record.currentText.slice(0, 1500), evidenceQuote: record.currentText, issues: ['此卡由你手动整理，请核对内容后确认。'], manual: true };
-        const batch = getRepository().storeBatch(record.id, record.inputVersion, record.currentText, [candidate], false);
+        const batch = getRepository().storeBatch(record.id, record.inputVersion, record.currentText, [candidate]);
         openPage(this, { url: '/pages/confirm/index?id=' + batch.id });
       } catch (e) { this.setData({ error: e.message }); }
     },

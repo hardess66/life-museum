@@ -1,0 +1,10 @@
+<button class="delete-entry" bindtap="open" disabled="{{disabled || busy}}">删除这段记录</button>
+<view wx:if="{{visible}}" class="delete-mask" catchtouchmove="block">
+  <view class="delete-dialog" role="dialog" aria-modal="true" aria-label="确认删除这段记录">
+    <view class="delete-title">删除这段记录？</view>
+    <view class="delete-warning">删除后不可恢复</view>
+    <view class="delete-description">这段记录的文字、原声、关联录音及由它整理的故事，将从本机和云端同步删除，历史版本与备份中的对应内容也会清除。需要联网完成。</view>
+    <view wx:if="{{error}}" class="delete-warning">{{error}}</view>
+    <view class="delete-actions"><button bindtap="cancel" disabled="{{busy}}">取消</button><button class="delete-confirm" bindtap="confirm" loading="{{busy}}" disabled="{{busy}}">{{busy ? '正在删除' : error ? '重试删除' : '确认删除'}}</button></view>
+  </view>
+</view>

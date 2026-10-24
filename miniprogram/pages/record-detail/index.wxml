@@ -2,7 +2,7 @@
   <view wx:if="{{person}}" class="context">{{person.name}}的故事</view>
   <view wx:if="{{error}}" class="error">{{error}}<button bindtap="reload">重试读取</button></view>
   <block wx:if="{{record}}">
-    <view class="heading">{{record.displayTitle}}</view><view class="detail-meta"><text class="pill">{{record.guidance ? '聊天' : record.sourceType === 'voice' ? '语音' : '文字'}} · {{record.statusLabel}}</text><text>{{record.dateLabel}} 更新</text><text wx:if="{{record.isExample}}" class="pill example">示例</text></view>
+    <view class="heading">{{record.displayTitle}}</view><view class="detail-meta"><text class="pill">{{record.guidance ? '聊天' : record.sourceType === 'voice' ? '语音' : '文字'}} · {{record.statusLabel}}</text><text>{{record.dateLabel}} 更新</text></view>
     <view wx:if="{{record.audioPath}}" class="card section"><view class="subheading">留下的原声</view><view class="muted">{{audioLocation}}</view><button class="secondary section" bindtap="play" loading="{{loadingAudio}}" disabled="{{loadingAudio}}">{{loadingAudio ? '正在加载原声…' : playing ? '停止回听' : '回听原声'}}</button></view>
     <view class="story-body section"><view class="pre body-text" user-select>{{record.currentText || '这段记录还没有文字，可以继续讲述或转写原声。'}}</view></view>
     <view wx:if="{{hasDraft}}" class="note">还有一段文字没发送，已保存在本机。继续讲述时可以接着编辑。</view>
@@ -12,4 +12,5 @@
     <view class="subheading section">整理与核对</view><view wx:if="{{!batches.length}}" class="muted">还没有整理过，随时可以继续。</view><view wx:for="{{batches}}" wx:key="id" class="batch-row" data-id="{{item.id}}" bindtap="batch" hover-class="pressed" aria-role="button"><view class="row between"><text>第 {{batches.length - index}} 次整理 · {{item.candidateCount}} 个故事</text><text class="source-open">{{item.label}} ›</text></view><view wx:if="{{item.stale}}" class="muted">正文已修改，此次内容供查阅</view></view>
     <view wx:if="{{nodes.length}}" class="subheading section">已整理的故事</view><view wx:for="{{nodes}}" wx:key="id" class="batch-row" data-id="{{item.id}}" bindtap="node" hover-class="pressed" aria-role="button"><view class="item-title">{{item.title}}</view><view class="row between"><text class="time">{{item.timeRaw}}</text><text class="pill">{{item.status === 'confirmed' ? '已入馆' : '已撤回'}} ›</text></view></view>
   </block>
+  <delete-record wx:if="{{record}}" record-id="{{record.id}}" disabled="{{recording || starting || savingAudio || transcribing || extracting || loadingAudio}}" bindbeforedelete="beforeDeleteRecord" binddeleted="recordDeleted" />
 </view>

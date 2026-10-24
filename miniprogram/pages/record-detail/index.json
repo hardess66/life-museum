@@ -1,1 +1,6 @@
-{ "navigationBarTitleText": "故事原件" }
+{
+  "navigationBarTitleText": "故事原件",
+  "usingComponents": {
+    "delete-record": "/components/delete-record/index"
+  }
+}
