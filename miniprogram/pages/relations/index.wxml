@@ -1,1 +1,35 @@
-<view class="page tab-page" style="{{readingStyle}}"><view class="eyebrow">一家人 · 一本记忆册</view><view class="heading">把家人的故事，<text>\n</text>留在一起。</view><view class="muted">父母、祖辈，还有自己。<text>\n</text>每个人都有值得记住的时光。</view><view wx:if="{{error}}" class="error">{{error}}</view><view class="family-portraits"><view wx:for="{{people}}" wx:key="id" class="family-person"><view class="initial">{{item.initial}}</view><view class="item-title">{{item.name}}</view></view></view><button class="primary" bindtap="family">选择家人，开始记录</button><view class="note">由一个账号管理家人的故事，家人无需各自注册。</view></view>
+<view class="page tab-page relations-page" style="{{readingStyle}}">
+  <view class="topline"><picker range="{{families}}" range-key="name" bindchange="familyChange"><view class="eyebrow">{{familyName}} ▾</view></picker><text class="text-link" bindtap="family">管理人物 ›</text></view>
+  <view class="heading">人物关系网</view>
+  <view class="muted">点击人物，看看与谁相连</view>
+  <view wx:if="{{error}}" class="error">{{error}}</view>
+  <view class="graph-toolbar"><text>{{selectedId ? selectedName + '的直接关系' : '全部人物'}} · {{nodes.length}} 人</text><button class="small-button" bindtap="all" wx:if="{{selectedId}}">查看全部</button></view>
+  <scroll-view class="graph-window" scroll-x scroll-y scroll-left="{{scrollOffset}}" scroll-top="{{scrollOffset}}" enhanced show-scrollbar="{{false}}">
+    <view style="width:{{size * scale}}px;height:{{size * scale}}px;position:relative;">
+      <view class="graph-stage" style="width:{{size}}px;height:{{size}}px;transform:scale({{scale}})">
+        <view wx:for="{{edges}}" wx:key="id" class="graph-edge" style="left:{{item.x}}px;top:{{item.y}}px;width:{{item.length}}px;transform:rotate({{item.angle}}deg)"></view>
+        <view wx:for="{{edges}}" wx:key="id" class="edge-label" style="left:{{item.labelX}}px;top:{{item.labelY}}px">{{item.label}}</view>
+        <button wx:for="{{nodes}}" wx:key="id" class="graph-node {{item.selected ? 'selected' : ''}}" style="left:{{item.x}}px;top:{{item.y}}px" data-id="{{item.id}}" bindtap="select" aria-label="查看{{item.name}}的关系"><view class="node-avatar">{{item.initial}}</view><view class="node-name">{{item.name}}</view></button>
+      </view>
+    </view>
+  </scroll-view>
+  <view class="graph-tools"><text class="muted">{{loading ? '正在同步…' : '滑动查看关系网'}}</text><view class="zoom"><button data-step="-0.2" bindtap="zoom" aria-label="缩小">−</button><button data-step="0.2" bindtap="zoom" aria-label="放大">＋</button></view></view>
+  <view class="actions" wx:if="{{canEdit}}"><button class="primary" bindtap="edit" disabled="{{people.length < 2 || busy}}">添加关系</button><button bindtap="addPerson">添加人物</button></view>
+  <view wx:if="{{people.length < 2}}" class="empty-hint">添加一位家人，就可以连接彼此的关系。</view>
+  <view wx:elif="{{!edges.length && !selectedId}}" class="empty-hint">还没有关系连线，点“添加关系”开始。</view>
+  <view wx:if="{{selectedId}}" class="detail">
+    <view class="detail-title"><view class="section-title">{{selectedName}}</view><text class="text-link" bindtap="stories">查看故事 ›</text></view>
+    <view class="muted">{{nearby.length}} 位直接相连的人</view>
+    <view wx:for="{{nearby}}" wx:key="id" class="relation-row"><view class="relation-person" data-id="{{item.personId}}" bindtap="select"><view class="item-title">{{item.name}} ›</view><view class="muted">{{item.description}}</view></view><view wx:if="{{canEdit}}" class="row-actions"><text data-id="{{item.id}}" bindtap="edit">编辑</text><text class="danger" data-id="{{item.id}}" bindtap="remove">删除</text></view></view>
+    <view wx:if="{{!nearby.length}}" class="empty-hint">还没有为这个人物添加关系。</view>
+  </view>
+  <view wx:if="{{editing}}" class="relation-form" id="relation-form">
+    <view class="section-title">连接两个人</view>
+    <view class="muted">按“人物 A 是人物 B 的某某”填写。同一对人物再次保存会更新关系。</view>
+    <picker disabled="{{editingExisting || busy}}" range="{{people}}" range-key="name" value="{{sourceIndex}}" data-field="sourceIndex" bindchange="choosePerson"><view class="picker-field">人物 A：{{people[sourceIndex].name}} ▾</view></picker>
+    <view class="connector">是</view>
+    <picker disabled="{{editingExisting || busy}}" range="{{people}}" range-key="name" value="{{targetIndex}}" data-field="targetIndex" bindchange="choosePerson"><view class="picker-field">人物 B：{{people[targetIndex].name}} ▾</view></picker>
+    <input class="relation-input" value="{{label}}" maxlength="20" placeholder="的什么人？例如：父亲、朋友" bindinput="input" />
+    <view class="actions"><button bindtap="cancel" disabled="{{busy}}">取消</button><button class="primary" bindtap="save" loading="{{busy}}" disabled="{{busy}}">保存关系</button></view>
+  </view>
+</view>

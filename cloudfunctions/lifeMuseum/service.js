@@ -55,7 +55,7 @@ function createService(store, media, ai) {
       const family = await store.get('families', familyId); if (!family) continue;
       const people = [];
       for (const personId of family.personIds) { const head = await store.get('people', personId); if (head) people.push({ id: head.id, name: head.person.name, birthYear: head.person.birthYear, person: head.person, nodeCount: head.nodeCount, revision: head.revision }); }
-      families.push({ id: family.id, name: family.name, role: member.role, people });
+      families.push({ id: family.id, name: family.name, role: member.role, people, relations: family.relations || [] });
     }
     return { user: { id: userId, openid: user.openid, nickname: user.nickname || '', registeredAt: user.registeredAt || null }, families };
   }
@@ -122,6 +122,22 @@ function createService(store, media, ai) {
       family.personIds.push(personId); await tx.set('families', family.id, family);
     });
     return { personId, ...(await catalog(userId)) };
+  }
+  async function setRelation(userId, data) {
+    const { familyId, source, target } = data;
+    const label = String(data.label || '').trim();
+    if (!validId(familyId) || !validId(source) || !validId(target) || source === target || (!data.remove && (!label || label.length > 20))) failure('VALIDATION_ERROR', '请选择两个不同人物，并填写 1–20 字的关系');
+    await store.transaction(async tx => {
+      const member = await tx.get('memberships', id('membership', familyId + ':' + userId));
+      if (!member || member.role === 'viewer') failure('FORBIDDEN', '没有管理这个家族的权限');
+      const family = await tx.get('families', familyId);
+      if (!family || !family.personIds.includes(source) || !family.personIds.includes(target)) failure('VALIDATION_ERROR', '关系双方必须属于当前家族');
+      const key = id('relation', [source, target].sort().join(':'));
+      const relations = (family.relations || []).filter(r => r.id !== key);
+      if (!data.remove) relations.push({ id: key, source, target, label });
+      await tx.set('families', familyId, { ...family, relations });
+    });
+    return catalog(userId);
   }
   async function mutate(userId, data) {
     const { head, member } = await access(userId, data.personId);
@@ -414,6 +430,7 @@ function createService(store, media, ai) {
     if (data.action === 'catalog') return catalog(userId);
     if (data.action === 'completeOnboarding') return completeOnboarding(userId, data);
     if (data.action === 'createFamily') return createFamily(userId, data);
+    if (data.action === 'setRelation') return setRelation(userId, data);
     if (data.action === 'createPerson') return createPerson(userId, data);
     if (data.action === 'manifest') return { manifest: manifest((await access(userId, data.personId)).head) };
     if (data.action === 'chunks') {

@@ -112,6 +112,12 @@ async function createPerson(person, requestId, familyId) {
   const data = await cloud.call('createPerson', { person, familyId: familyId || session.familyId, requestId: requestId || uid('request') });
   session.families = data.families; persist(); return data.personId;
 }
+async function setRelation(input) {
+  const userId = active().userId;
+  const data = await cloud.call('setRelation', input);
+  if (!session || session.user.id !== userId) throw cloud.error('AUTH_CHANGED', '账号已变化，请重新登录');
+  session.families = data.families; persist();
+}
 async function select(familyId, personId) {
   if (!verified) throw cloud.error('LOGIN_REQUIRED', '请先通过微信验证身份');
   const family = session && session.families.find(x => x.id === familyId), person = family && family.people.find(x => x.id === personId);
@@ -136,4 +142,4 @@ async function syncAll() {
 }
 function logout() { authEpoch++; loginRequest = null; verified = false; engines.forEach(engine => engine.dispose()); session = null; if (vault) vault.setActiveScope(null); cloud.setExpectedUser(null); wx.removeStorageSync('life.session.v2'); emit(); }
 function legacy() { const old = wx.getStorageSync(KEY); return old && old.person ? old : null; }
-module.exports = { initialize, snapshot, active, getRepository, forContext, login, refresh, completeOnboarding, createFamily, createPerson, select, syncAll, logout, legacy, prepareAudio, getVault: () => vault, subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); } };
+module.exports = { initialize, snapshot, active, getRepository, forContext, login, refresh, completeOnboarding, createFamily, createPerson, setRelation, select, syncAll, logout, legacy, prepareAudio, getVault: () => vault, subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); } };
