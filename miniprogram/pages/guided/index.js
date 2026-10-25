@@ -1,8 +1,8 @@
 const { openPage } = require('../../utils/navigation');
-const { readablePage } = require('../../services/reading');
+const { readablePage, read: readPreferences } = require('../../services/reading');
 const { getRepository } = require('../../services/repository');
 const { editorDefinition } = require('../../services/storyEditor');
-const { guard, modal } = require('../../utils/page');
+const { guard } = require('../../utils/page');
 const { TOPICS, topicFor, nextQuestion, isPauseRequest, voiceSources } = require('../../services/guidance');
 const inlineVoice = require('../../services/guidedVoice');
 const api = require('../../services/apiClient');
@@ -29,7 +29,7 @@ Page(readablePage(Object.assign({}, base, inlineVoice.methods, {
       this._followTail = !!(record.currentText.trim() || draft.trim());
       this._draftSources = recovery ? recovery.sources : record.guidance.draftSourceRecordIds || [];
       this.setData({ person: state.person, draft, hasDraft: !!draft.trim(), voiceMode: this._query.input === 'voice' && !draft.trim(), voiceDraftCount: this._draftSources.length, saveFailed: unsaved.has(record.id), error: '' });
-      this._draftDirty = unsaved.has(record.id); this.reload();
+      this._draftDirty = unsaved.has(record.id); this.syncSmartPreference(); this.reload();
       if (this._draftDirty) this.setData({ notice: '已找回上次尚未保存的回答。', error: '请重试保存，确认成功后再离开。' });
     } catch (e) { this.setData({ error: e.message }); }
   },
@@ -41,16 +41,13 @@ Page(readablePage(Object.assign({}, base, inlineVoice.methods, {
   refreshViewport() {
     if (!this._active || this.data.keyboardOpen) return;
     let info;
-    try { info = wx.getWindowInfo ? wx.getWindowInfo() : wx.getSystemInfoSync && wx.getSystemInfoSync(); if (info) this._windowWidth = info.windowWidth; } catch (e) {}
-    if (!wx.createSelectorQuery) { if (info && info.windowHeight > 0) { this._windowHeight = info.windowHeight; this.setData({ viewportHeight: info.windowHeight }); } return; }
-    this.setData({ viewportHeight: 0 });
-    this.afterLayout(() => {
-      if (!this._active) return;
-      wx.createSelectorQuery().in(this).select('.guided-page').boundingClientRect(rect => {
-        if (!rect || !rect.height || !this._active || this.data.keyboardOpen) return;
-        this._windowHeight = rect.height; this.setData({ viewportHeight: rect.height }); this.afterLayout(() => this.measureScroll());
-      }).exec();
-    });
+    try { info = wx.getWindowInfo ? wx.getWindowInfo() : wx.getSystemInfoSync(); } catch (e) { return; }
+    if (!info || !(info.windowHeight > 0)) return;
+    // Use the actual page window, without collapsing and measuring the input's ancestor.
+    this._windowWidth = info.windowWidth;
+    this._windowHeight = info.windowHeight;
+    this.setData({ viewportHeight: info.windowHeight });
+    this.afterLayout(() => this.measureScroll());
   },
   measureScroll() {
     if (!wx.createSelectorQuery || !this._active) return;
@@ -87,7 +84,7 @@ Page(readablePage(Object.assign({}, base, inlineVoice.methods, {
     if (this._ready) this.refreshViewport();
     if (!this._id) return;
     try {
-      this.assertContext(); this.reload(); this.restoreInlineVoice();
+      this.assertContext(); this.syncSmartPreference(); this.reload(); this.restoreInlineVoice();
       const last = this.data.messages[this.data.messages.length - 1];
       if (last && last.role === 'user' && !this.data.preview && this.data.record.status !== 'organized') this.ask();
     } catch (e) { this.setData({ error: e.message }); }
@@ -176,7 +173,7 @@ Page(readablePage(Object.assign({}, base, inlineVoice.methods, {
     if (this.data.asking || this.data.extracting || this.data.voiceBusy || !this._id) return;
     let record;
     try {
-      this.assertContext(); record = this._repo.read().records.find(r => r.id === this._id);
+      this.assertContext(); record = this.syncSmartPreference();
       if (!record.guidance.smart) { this.basicQuestion(record); this.reload(); return; }
     } catch (e) { this.setData({ error: e.message }); return; }
     const epoch = ++this._epoch;
@@ -187,7 +184,7 @@ Page(readablePage(Object.assign({}, base, inlineVoice.methods, {
       const reply = await this._followup;
       if (!this._active || epoch !== this._epoch) return;
       this.assertContext();
-      if (!this._repo.read().records.find(r => r.id === record.id).guidance.smart) { this.reload(); return; }
+      if (!readPreferences().smartFollowup || !this._repo.read().records.find(r => r.id === record.id).guidance.smart) { this.reload(); return; }
       if (reply.guidanceVersion !== record.guidance.version) throw new Error('追问关联的对话版本不正确');
       this._repo.appendGuidedQuestion(record.id, reply.question, record.guidance.version, 'ai'); this.reload();
     } catch (e) {
@@ -201,26 +198,26 @@ Page(readablePage(Object.assign({}, base, inlineVoice.methods, {
       if (epoch === this._epoch) { this._followup = null; if (this._active) this.setData({ asking: false }); }
     }
   },
-  async toggleSmart() {
-    if (this.data.asking || this.data.extracting || this.data.voiceBusy || !this._id) return;
-    const enabled = !this.data.smart;
-    if (enabled) {
-      const result = await modal({ title: '开启智能追问', content: '开启后，每次发送回答或换个问题，会将本段已发送的对话与当前人物资料发送给千问，生成下一句追问。未发送的文字不会发送。你可以随时关闭，继续用基础引导。', confirmText: '开启', cancelText: '暂不开启' });
-      if (!result.confirm || !this._active) return;
-    }
-    try { this.assertContext(); this._repo.setGuidedSmart(this._id, enabled); this.reload(); this.setData({ notice: enabled ? '智能追问已开启，从下一次回答开始。' : '已切换基础引导，记录和保存照常可用。' }); }
-    catch (e) { this.setData({ error: e.message }); }
+  syncSmartPreference() {
+    const enabled = readPreferences().smartFollowup;
+    let record = this._repo.read().records.find(r => r.id === this._id);
+    if (!record || !record.guidance) throw new Error('对话不存在，请返回后重新打开');
+    if (record.guidance.smart !== enabled) record = this._repo.setGuidedSmart(this._id, enabled);
+    if (this.data.smart !== enabled) this.setData({ smart: enabled });
+    return record;
+  },
+  settings() {
+    if (this.data.voiceBusy || !this.flush(false)) return;
+    openPage(this, { url: '/pages/settings/index' });
   },
   save() { if (this.flush(false)) wx.showToast({ title: '已保存到本机', icon: 'success' }); },
   more() {
     if (this.data.asking || this.data.extracting || this.data.voiceBusy || !this._id) return;
-    wx.showActionSheet({ itemList: ['保存到本机', this.data.smart ? '关闭智能追问' : '开启智能追问', '查看原文与原声', this.data.voiceControl === 'hold' ? '改用点击录音' : '改用按住说话', '调整阅读字号'], success: result => {
+    wx.showActionSheet({ itemList: ['保存到本机', '查看原文与原声', '设置'], success: result => {
       if (!this._active) return;
       if (result.tapIndex === 0) this.save();
-      else if (result.tapIndex === 1) this.toggleSmart();
-      else if (result.tapIndex === 2) this.detail();
-      else if (result.tapIndex === 4) this.chooseReadingSize();
-      else if (result.tapIndex === 3) this.chooseVoiceControl({ currentTarget: { dataset: { control: this.data.voiceControl === 'hold' ? 'tap' : 'hold' } } });
+      else if (result.tapIndex === 1) this.detail();
+      else if (result.tapIndex === 2) this.settings();
     } });
   },
   startTopic(event) {
@@ -267,7 +264,7 @@ Page(readablePage(Object.assign({}, base, inlineVoice.methods, {
     this.flushDraft(); this._active = false; this._epoch++;
     if (this._followup) this._followup.abort(); if (this._request) this._request.abort();
     this._followup = null; this._request = null; clearTimeout(this._draftTimer); clearTimeout(this._viewportTimer);
-    this.setData({ asking: false, extracting: false, keyboardOpen: false, viewportHeight: this._windowHeight || 0 });
+    this.setData({ asking: false, extracting: false, inputFocus: false, keyboardOpen: false, viewportHeight: this._windowHeight || 0 });
   },
   onHide() { this.cleanup(); }, onUnload() { this.cleanup(); }
 })));

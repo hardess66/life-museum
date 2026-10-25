@@ -14,7 +14,7 @@ const methods = {
     if (this.data.voiceBusy) return;
     const voiceMode = !this.data.voiceMode;
     this.setData({ voiceMode, inputFocus: false, voiceError: '', voiceHint: '' }, () => {
-      if (!voiceMode && this._active) this.setData({ inputFocus: true });
+      if (!voiceMode) this.afterLayout(() => { if (this._active && !this.data.voiceMode) this.setData({ inputFocus: true }); });
     });
     if (voiceMode && wx.hideKeyboard) wx.hideKeyboard();
     this.afterLayout(() => { this.measureScroll(); if (this._followTail) this.scrollLatest(); });

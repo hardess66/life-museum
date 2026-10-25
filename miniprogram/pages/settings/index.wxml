@@ -1,0 +1,11 @@
+<view class="page settings-page" style="{{readingStyle}}">
+  <view wx:if="{{error}}" class="error">{{error}}</view>
+  <view class="settings-section">
+    <view class="setting-row"><view class="grow"><view class="subheading">智能追问</view><view class="setting-help">根据你的讲述，接着问一个问题</view></view><switch checked="{{smartFollowup}}" bindchange="setSmartFollowup" color="#205fcc" aria-label="智能追问" /></view>
+    <view class="setting-description">默认开启。发送回答或换个问题时，会将本段已发送的对话和人物资料交给千问生成追问；关闭后使用基础引导。</view>
+  </view>
+  <view class="settings-section"><view class="subheading">阅读字号</view><view class="reading-options"><button wx:for="{{[20,22,24]}}" wx:key="*this" class="{{readingSize === item ? 'selected' : ''}}" data-size="{{item}}" bindtap="setReadingSize">{{item === 20 ? '大字' : item === 22 ? '更大' : '最大'}}</button></view></view>
+  <view class="settings-section"><view class="subheading">录音方式</view><view class="voice-options"><button class="{{voiceControl === 'tap' ? 'selected' : ''}}" data-control="tap" bindtap="chooseVoiceControl">点击开始／结束</button><button class="{{voiceControl === 'hold' ? 'selected' : ''}}" data-control="hold" bindtap="chooseVoiceControl">按住说话</button></view></view>
+  <view class="settings-section"><button class="service-check" bindtap="check" loading="{{checking}}" disabled="{{checking}}">检查云服务</button><view wx:if="{{health}}" class="setting-description">{{health}}</view></view>
+  <button class="logout-button" bindtap="logout">退出登录</button>
+</view>

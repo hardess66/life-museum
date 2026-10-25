@@ -16,7 +16,8 @@
     "pages/record-detail/index",
     "pages/confirm/index",
     "pages/event-detail/index",
-    "pages/placeholder/index"
+    "pages/placeholder/index",
+    "pages/settings/index"
   ],
   "window": {
     "navigationBarTitleText": "人生博物馆",
