@@ -1,2 +1,0 @@
-<view class="page" style="{{readingStyle}}"><view class="heading">{{title}}</view><view class="card empty section"><view class="subheading">后续开放</view><view class="muted">这项能力还在规划中。<text>
-</text>先用文字与声音，留住眼前的往事。</view></view></view>

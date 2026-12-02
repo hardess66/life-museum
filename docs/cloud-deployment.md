@@ -26,7 +26,7 @@ node scripts/cloud-command.js .checks/cloud-update-args.json
 
 当前云端已核验：`Nodejs22.21`、超时 120 秒、内存 256MB、状态 Active。兼容 SDK 要求 Node.js ≥22。AI SDK 超时默认 90 秒，无自动重试；如客户端先超时，稍后重试会复用云端结果，正在处理时会提示等待。按真实函数耗时调整规格，不预置常驻实例。[CloudBase 运行环境支持](https://docs.cloudbase.net/cloud-function/runtime-support)。
 
-## 2. 创建 12 个数据库集合
+## 2. 数据库集合
 
 清单见 [collections.json](../deploy/collections.json)：
 
@@ -34,6 +34,7 @@ node scripts/cloud-command.js .checks/cloud-update-args.json
 lm_users        lm_families     lm_memberships  lm_people
 lm_chunks       lm_history      lm_receipts     lm_assets
 lm_aiResults    lm_usage        lm_backups      lm_maintenance
+lm_reminders
 ```
 
 每个集合设为**仅管理端可读写**，或使用 [database.rules.json](../deploy/database.rules.json) 的规则：read=false、write=false。小程序通过云函数访问数据，云函数会核对微信身份和家族权限；不直接开放集合给客户端。
@@ -44,8 +45,11 @@ lm_aiResults    lm_usage        lm_backups      lm_maintenance
 | --- | --- |
 | lm_history | id 升序，preservedAt 降序 |
 | lm_backups | personId 升序，preservedAt 降序 |
+| lm_reminders | status 升序，dueAt 升序 |
+| lm_reminders | userId 升序，personId 升序，_id 升序 |
+| lm_reminders | personId 升序，_id 升序 |
 
-lm_people 的分页使用默认 `_id` 索引。其余读取通过文档 ID，无需额外索引。不要为当前工程开启客户端全库读取权限。
+2026-11-12 已创建 `lm_reminders`（仅管理端可读写）及以上提醒索引，另建 userId + _id 查询索引用于跨人物通知列表。`lm_people` 的分页使用默认 `_id` 索引。不要为当前工程开启客户端全库读取权限。
 
 ## 3. 私有云存储
 
@@ -78,8 +82,8 @@ lm_people 的分页使用默认 `_id` 索引。其余读取通过文档 ID，无
 | --- | --- |
 | AI_API_KEY | 现有百炼 API Key |
 | AI_BASE_URL | https://dashscope.aliyuncs.com/compatible-mode/v1 |
-| AI_TEXT_MODEL | qwen3.7-flash |
-| AI_ASR_MODEL | qwen3-asr-flash |
+| AI_TEXT_MODEL | deepseek-v4.1-flash-1017 |
+| AI_ASR_MODEL | qwen-audio-3.1-asr-flash |
 | AI_TIMEOUT_MS | 90000 |
 
 密钥、服务地址与模型权限须属于同地域；上表使用北京。当前已在用户授权下将本机五个 AI 配置项写入云函数，health 已返回 AI 可用。`deploy/.env` 不会被自动打包；修改本机文件也不会自动更改云端。
@@ -115,3 +119,9 @@ lm_people 的分页使用默认 `_id` 索引。其余读取通过文档 ID，无
 微信公众平台“版本管理”中，体验版的页面路径应填写 `pages/login/index`。这是 app.json 的首个页面，进入后自动验证微信身份。不要沿用其他项目的 `pages/overview/overview`。已上传正确代码但显示“页面不存在”时，先修改体验版入口并重新生成二维码，无需仅为改路径再次上传。
 
 应用已添加 `onPageNotFound`：新版代码遇到失效启动路径时，同步跳转到登录页；此兼容处理需随新版代码上传后生效。
+
+语音识别使用 `qwen-audio-3.1-asr-flash`，通过官方 DashScope 语音接口 `https://dashscope.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation` 调用，共用原 AI_API_KEY；文本生成的 AI_BASE_URL 保持不变。该语音模型不支持 OpenAI 兼容转写接口。小程序录音为 16kHz 单声道 MP3，服务端以内存中的 Base64 发送并读取 output.text。
+
+## 2026-11-12 登录部署修复
+
+云端旧包未实现手机号验证，导致新版客户端收到缺少 phoneVerified 的登录响应。经用户授权，已部署 1.4 云函数，并使用微信开发者工具 CLI 上传相同的本地依赖包以同步 phonenumber.getPhoneNumber、subscribeMessage.send 等云调用权限。保留原有云环境变量。lifeMuseum 状态 Active；lifeReminderSweep 每分钟执行，原 lifeBackupSweep 保留。旧包存于本机忽略目录 .checks/cloud-inspect-20261112。

@@ -1,29 +1,25 @@
 const { readablePage } = require('../../services/reading');
 const account = require('../../services/account');
 Page(readablePage({
-  data: { nickname: '', familyName: '我们这一家', personName: '', birthYear: '', onboardingBusy: false, error: '' },
+  data: { creating: false, genders: ['未填写','男','女'], genderIndex: 0, error: '', busy: false },
   onShow() {
     const session = account.snapshot();
-    if (!session) { wx.reLaunch({ url: '/pages/login/index' }); return; }
-    // 已建档但首次同步失败时留在表单允许幂等重试，避免两个页面互相跳转。
-    if (session.familyId && session.personId) wx.switchTab({ url: '/pages/life/index' });
+    if (!session) wx.reLaunch({ url: '/pages/login/index' });
+    else if (session.personId) wx.reLaunch({ url: '/pages/life/index' });
   },
-  onboardingInput(e) {
-    const field = e.currentTarget.dataset.field;
-    if (['nickname', 'familyName', 'personName', 'birthYear'].includes(field)) this.setData({ [field]: e.detail.value });
-  },
+  join() { wx.navigateTo({ url: '/pages/family-join/index' }); },
+  create() { this.setData({ creating: true, error: '' }); },
+  gender(e) { this.setData({ genderIndex: Number(e.detail.value) }); },
   async register(e) {
-    if (this.data.onboardingBusy) return;
-    const input = { nickname: this.data.nickname, familyName: this.data.familyName, personName: this.data.personName, birthYear: this.data.birthYear, ...(e && e.detail && e.detail.value || {}) };
-    this.setData({ ...input, onboardingBusy: true, error: '' });
+    if (this.data.busy) return;
+    this.setData({ busy: true, error: '' });
     try {
-      if (!String(input.nickname || '').trim()) throw new Error('请先填写你的账号昵称');
-      if (!String(input.familyName || '').trim()) throw new Error('请给家族记忆册起个名字');
-      if (!String(input.personName || '').trim()) throw new Error('请填写第一位故事主人的称呼');
-      await account.completeOnboarding(input);
-      wx.switchTab({ url: '/pages/life/index' });
-    } catch (error) { this.setData({ error: error.message || '暂时无法完成，请重试' }); wx.pageScrollTo({ scrollTop: 0, duration: 200 }); }
-    finally { this.setData({ onboardingBusy: false }); }
+      const v = e.detail.value, name = (v.personName || '').trim(), birthDate = (v.birthDate || '').trim();
+      if (!name || !v.familyName.trim()) throw new Error('请填写姓名和家庭名称');
+      await account.completeOnboarding({ ...v, personName: name, nickname: name, birthDate, birthYear: birthDate.slice(0,4), gender: ['', 'male','female'][this.data.genderIndex] });
+      wx.reLaunch({ url: '/pages/life/index' });
+    } catch (e) { this.setData({ error: e.message }); }
+    finally { this.setData({ busy: false }); }
   },
-  logout() { account.logout(); wx.reLaunch({ url: '/pages/login/index?manual=1' }); }
+  back() { this.setData({ creating: false }); }
 }));

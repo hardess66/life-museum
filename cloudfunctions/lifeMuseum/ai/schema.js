@@ -5,7 +5,8 @@ const nullableInt = z.number().int().nullable();
 const Time = z.object({ raw: z.string(), precision: z.enum(PRECISIONS), approximate: z.boolean(), startYear: nullableInt, endYear: nullableInt, month: nullableInt, day: nullableInt }).strict();
 const Event = z.object({ title: z.string(), time: Time, location: z.string().nullable().describe('原文明示的地点或机构；未提及则null'), type: z.string().describe('开放的短标签，如友情、日常、感悟、求学、家庭；可按材料自定义，不限于示例'), people: z.array(z.string()).describe('原文出现的人名或称谓'), summary: z.string().describe('整理原文已有的经历、场景、情绪和思考，保留这段记忆的独特之处'), evidenceQuote: z.string(), issues: z.array(z.string()).describe('需要用户核对的信息，无问题用空数组') }).strict();
 const Envelope = z.object({ events: z.array(Event) }).strict();
-const ExtractInput = z.object({ text: z.string().min(1).max(10000).refine(x => !!x.trim()), person: z.object({ name: z.string().trim().min(1).max(30), birthYear: z.number().int().min(1).max(9999).nullable().optional(), bio: z.string().max(300).optional() }).strict(), inputVersion: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER) }).strict();
+const TimeContext = z.object({ timeZone: z.literal('Asia/Shanghai'), referenceDate: z.string().nullable(), segments: z.array(z.object({ text: z.string(), date: z.string().nullable() }).strict()) }).strict();
+const ExtractInput = z.object({ timeContext: TimeContext.optional(), text: z.string().min(1).max(10000).refine(x => !!x.trim()), person: z.object({ name: z.string().trim().min(1).max(30), birthYear: z.number().int().min(1).max(9999).nullable().optional(), bio: z.string().max(300).optional() }).strict(), inputVersion: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER) }).strict();
 function sourceSpan(source, quote, minimum = 4) {
   if (quote.trim() && source.includes(quote)) return quote;
   // 只容忍空白、标点和全角排版差异，最终仍保存一段逐字可追溯的原文。

@@ -1,14 +1,88 @@
-<view class="page tab-page" style="{{readingStyle}}">
-  <view wx:if="{{error}}" class="error">{{error}}<button bindtap="reload">重新加载</button></view>
-  <block wx:if="{{person}}">
-    <view class="museum-heading"><view class="eyebrow">珍藏 · 人生</view><view class="heading">{{person.name}}的<text>\n</text>时光收藏</view><view class="muted">{{count ? count + ' 段往事，串起一路走过的时光。' : '那些记得的事，都可以放在这里。'}}</view></view>
-    <view class="museum-toolbar"><view class="view-tabs"><button class="{{view === 'exhibit' ? 'active' : ''}}" data-view="exhibit" bindtap="toggle">故事</button><button class="{{view === 'timeline' ? 'active' : ''}}" data-view="timeline" bindtap="toggle">年表</button></view><button class="new-story" bindtap="begin">＋ 记录</button></view>
-    <view wx:if="{{!count}}" class="empty"><view class="heading">第一段往事，等你讲述</view><view class="muted">先说下来，再核对文字。<text>\n</text>确认后，故事就会出现在这里。</view><button class="primary section" bindtap="begin">说一段往事</button></view>
-    <view class="{{view === 'timeline' ? 'timeline' : 'exhibits'}}">
-      <view wx:for="{{dated}}" wx:key="id" class="card exhibit" data-id="{{item.id}}" bindtap="detail" hover-class="pressed"><view class="exhibit-meta"><text>{{item.timeLabel}}</text><text>{{item.type}}</text></view><view class="item-title">{{item.title}}</view><view class="summary">{{item.summary}}</view><view class="read-more">读这段往事 <text>→</text></view></view>
+<view class="page museum" style="{{readingStyle}}">
+  <button wx:if="{{showHomeLink}}" class="home-link" bindtap="begin"><image class="back-icon" src="/assets/ui/chevron-muted.png" mode="aspectFit" aria-hidden="true" />回到对话</button>
+  <view class="switch">
+    <view class="switch-glider {{view === 'family' ? 'at-right' : ''}}" aria-hidden="true"></view>
+    <button data-view="mine" bindtap="switchView" hover-class="none" class="switch-tab {{view === 'mine' ? 'active' : ''}}">我的</button>
+    <button data-view="family" bindtap="switchView" hover-class="none" class="switch-tab {{view === 'family' ? 'active' : ''}}">家人</button>
+  </view>
+  <scroll-view wx:if="{{familyTabs.length}}" scroll-x class="family-filter" enable-flex>
+    <view class="family-filter-row">
+      <button class="filter-chip {{!filterPersonId ? 'active' : ''}}" data-id="" bindtap="filterPerson">全部</button>
+      <button wx:for="{{familyTabs}}" wx:key="id" class="filter-chip {{filterPersonId === item.id ? 'active' : ''}}" data-id="{{item.id}}" bindtap="filterPerson">{{item.name}}</button>
     </view>
-    <view wx:if="{{undated.length}}" class="section-head"><view class="subheading">记得故事，暂忘了时间</view></view>
-    <view wx:for="{{undated}}" wx:key="id" class="card exhibit" data-id="{{item.id}}" bindtap="detail" hover-class="pressed"><view class="exhibit-meta"><text>{{item.type}}</text></view><view class="item-title">{{item.title}}</view><view class="summary">{{item.summary}}</view><view class="read-more">读这段往事 <text>→</text></view></view>
-    <button wx:if="{{hasMore}}" class="secondary section load-more" bindtap="more">再看一些往事</button>
-  </block>
+  </scroll-view>
+  <view wx:if="{{featureTitle && !loading}}" class="feature">{{featureTitle}}</view>
+  <view wx:if="{{error}}" class="error">{{error}}<button bindtap="reload">重试</button></view>
+
+  <view wx:if="{{loading && !cards.length}}" class="skeleton-list" aria-label="正在加载故事">
+    <view wx:for="{{[1, 2]}}" wx:key="*this" class="timeline-row skeleton-row">
+      <view class="when"><view class="sk-block sk-date"></view><view class="sk-block sk-year"></view></view>
+      <view class="track track-first track-last"><view class="node sk-node"></view></view>
+      <view class="story-card sk-card">
+        <view class="sk-block sk-title"></view>
+        <view class="sk-block sk-line"></view>
+        <view class="sk-block sk-line sk-short"></view>
+      </view>
+    </view>
+  </view>
+
+  <view wx:elif="{{!cards.length && !error}}" class="empty museum-empty">
+    <view class="subheading">{{view === 'mine' ? '还没有入馆的故事' : '暂无可查看的家人故事'}}</view>
+    <button wx:if="{{view === 'mine'}}" class="primary section" bindtap="begin">去记录一段故事</button>
+  </view>
+
+  <view class="chronology" wx:if="{{cards.length}}">
+    <block wx:for="{{cards}}" wx:key="key">
+      <view wx:if="{{item.heading}}" class="decade">{{item.heading}}</view>
+      <view class="timeline-row">
+        <view class="when">
+          <view class="when-primary">{{item.datePrimary}}</view>
+          <view wx:if="{{item.dateSecondary}}" class="when-sub">{{item.dateSecondary}}</view>
+          <view wx:if="{{item.age}}" class="when-age">{{item.age}}</view>
+        </view>
+        <view class="track {{item.firstInGroup ? 'track-first' : ''}} {{item.lastInGroup ? 'track-last' : ''}}">
+          <view class="node"></view>
+        </view>
+        <view class="story-card" hover-class="card-pressed" data-person="{{item.personId}}" data-id="{{item.id}}" bindtap="detail">
+          <view wx:if="{{view === 'family'}}" class="author-row">
+            <view class="author-avatar">{{item.personName[0]}}</view>
+            <text class="author-name">{{item.personName}}</text>
+          </view>
+          <view class="card-title">{{item.title}}</view>
+          <view class="excerpt">{{item.summary}}</view>
+          <view wx:if="{{item.peopleList && item.peopleList.length}}" class="people-tags">
+            <text wx:for="{{item.peopleList}}" wx:for-item="personTag" wx:key="*this" class="person-pill">{{personTag}}</text>
+          </view>
+          <view wx:elif="{{item.people}}" class="people-tags">
+            <text class="person-pill">{{item.people}}</text>
+          </view>
+          <view wx:if="{{item.photos.length}}" class="tiles tiles-{{item.photos.length}}">
+            <view wx:for="{{item.photos}}" wx:for-item="photo" wx:for-index="j" wx:key="*this" class="tile">
+              <image wx:if="{{item.urls[j]}}" class="tile-img {{item.loaded && item.loaded[j] ? 'is-loaded' : ''}}" src="{{item.urls[j]}}" mode="aspectFill" data-index="{{index}}" data-photo="{{j}}" bindload="imageLoaded" />
+            </view>
+          </view>
+          <view class="social">
+            <button catchtap="like" data-index="{{index}}" class="social-btn {{item.liked ? 'liked' : ''}} {{item.justLiked ? 'just-liked' : ''}}">
+              <image src="/assets/ui/good-{{item.liked ? 'ink' : 'muted'}}.png" mode="aspectFit" aria-hidden="true" />
+              <text>{{item.liked ? '已赞' : '点赞'}}</text>
+            </button>
+            <button data-person="{{item.personId}}" data-id="{{item.id}}" catchtap="detail" class="social-btn">
+              <image src="/assets/ui/comment-muted.png" mode="aspectFit" aria-hidden="true" />
+              <text>{{item.count ? '评论 ' + item.count : '评论'}}</text>
+            </button>
+          </view>
+          <view wx:if="{{item.likeCount || (item.comments && item.comments.length)}}" class="feedback">
+            <view wx:if="{{item.likeCount}}" class="feedback-likes {{item.comments && item.comments.length ? 'has-comments' : ''}}">
+              <image class="feedback-like-icon" src="/assets/ui/good-ink.png" mode="aspectFit" aria-hidden="true" />
+              <text class="feedback-names">{{item.likeLabel}}</text>
+            </view>
+            <view wx:for="{{item.comments}}" wx:for-item="comment" wx:key="id" class="feedback-comment">
+              <text class="comment-author">{{comment.authorName}}</text>
+              <text>：{{comment.text || '语音留言'}}</text>
+            </view>
+          </view>
+        </view>
+      </view>
+    </block>
+  </view>
 </view>

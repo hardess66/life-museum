@@ -32,7 +32,6 @@ Page(readablePage(Object.assign({}, base, {
     if (this._unsubscribe) this._unsubscribe();
     this._unsubscribe = this._recorder.subscribe(this._id, state => {
       if (!this._active) return;
-      try { this.assertEditorContext(); } catch (e) { this.setData({ audioError: e.message }); return; }
       const patch = Object.assign({}, state); if (state.seconds !== undefined) patch.clock = this.clock(state.seconds);
       if (state.record) { patch.audioLocation = String(state.record.audioPath).startsWith('cloud://') ? '原声已备份到云端' : '原声已保存到本机'; patch.saveState = patch.audioLocation; }
       this.setData(patch);
@@ -46,15 +45,11 @@ Page(readablePage(Object.assign({}, base, {
     this.setData({ authorizing: true, audioError: '', needSettings: false });
     const epoch = this._audioEpoch || 0;
     try {
-      this.assertEditorContext();
-      if (wx.getPrivacySetting) {
-        const privacy = await new Promise((resolve, reject) => wx.getPrivacySetting({ success: resolve, fail: e => reject(recordPermissionError(e, '无法读取隐私授权状态，请检查小程序隐私配置')) }));
-        if (!this._active || epoch !== (this._audioEpoch || 0)) return;
-        if (privacy.needAuthorization) { this.setData({ showPrivacy: true, privacyName: privacy.privacyContractName || '小程序隐私保护指引' }); return; }
-      }
+      const privacy = await new Promise((resolve, reject) => wx.getPrivacySetting({ success: resolve, fail: e => reject(recordPermissionError(e, '无法读取隐私授权状态，请检查小程序隐私配置')) }));
+      if (!this._active || epoch !== (this._audioEpoch || 0)) return;
+      if (privacy.needAuthorization) { this.setData({ showPrivacy: true, privacyName: privacy.privacyContractName || '小程序隐私保护指引' }); return; }
       await new Promise((resolve, reject) => wx.authorize({ scope: 'scope.record', success: resolve, fail: e => reject(recordPermissionError(e)) }));
       if (!this._active || epoch !== (this._audioEpoch || 0)) return;
-      this.assertEditorContext();
       this._recorder.start(this._id);
     } catch (e) { if (this._active && epoch === (this._audioEpoch || 0)) this.setData({ audioError: e.message, needSettings: e.code === 'RECORD_AUTH_DENIED' }); }
     finally { if (this._active && epoch === (this._audioEpoch || 0)) this.setData({ authorizing: false }); }
@@ -83,7 +78,6 @@ Page(readablePage(Object.assign({}, base, {
       await exists(record.audioPath); if (!this._active || epoch !== (this._audioEpoch || 0)) return;
       this._transcription = api.transcribe(record.audioPath, record.id); const result = await this._transcription;
       if (!this._active || epoch !== (this._audioEpoch || 0)) return;
-      this.assertEditorContext();
       if (!this.flush(false)) return;
       const updated = this._repo.applyTranscript(record.id, result.text, record.audioPath, record.inputVersion);
       this.setData({ record: updated, text: updated.currentText, count: updated.currentText.length, remaining: 10000 - updated.currentText.length, saveState: '原始转写已保存，可修改当前文本' });

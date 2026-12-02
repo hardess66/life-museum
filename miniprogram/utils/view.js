@@ -12,5 +12,4 @@ function updateView(page, values, lists = []) {
   if (Object.keys(patch).length) page.setData(patch);
   return patch;
 }
-function eventCards(events) { return events.map(e => ({ id: e.id, title: e.title, summary: e.summary.length > 160 ? e.summary.slice(0, 160) + '…' : e.summary, type: e.type, timeLabel: e.timeLabel, locationLabel: e.locationLabel })); }
-module.exports = { updateView, eventCards };
+module.exports = { updateView };

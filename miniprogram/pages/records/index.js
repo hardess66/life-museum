@@ -15,7 +15,15 @@ Page(readablePage({
   more() { if (!this.data.hasMore) return; this._limit = (this._limit || 20) + 20; this.applyQuery(); },
   onReachBottom() { this.more(); },
   onHide() { clearTimeout(this._searchTimer); }, onUnload() { clearTimeout(this._searchTimer); },
-  detail(e) { const record = this.data.records.find(r => r.id === e.currentTarget.dataset.id); if (record) openPage(this, { url: record.url }); },
-  begin() { openPage(this, { url: '/pages/guided/index?input=voice' }); },
+  recordMenu(e) {
+    this._ignoreTapUntil = Date.now() + 500;
+    const id = e.currentTarget.dataset.id;
+    if (!require('../../services/account').canDeleteRecord(id)) { wx.showToast({ title: '没有删除这段记录的权限', icon: 'none' }); return; }
+    wx.showActionSheet({ itemList: ['删除这段记录'], itemColor: '#b42318', success: () => this.setData({ deleteRecordId: id }, () => this.selectComponent('#list-delete').open()) });
+  },
+  recordDeleted() { this.reload(); },
+  detail(e) { if (Date.now() < (this._ignoreTapUntil || 0)) return; const record = this.data.records.find(r => r.id === e.currentTarget.dataset.id); if (record) openPage(this, { url: require('../../services/account').canEditRecord(record.id) ? record.url : '/pages/record-detail/index?id=' + record.id }); },
+  begin() { openPage(this, { url: '/pages/life/index?input=voice' }); },
+  speak() { openRecord(null, 'voice', this); },
   write() { openRecord(null, 'text', this); }
 }));

@@ -1,0 +1,37 @@
+.comments{margin:22px 0 12px}
+.story-like-bar{display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:20px}
+.comments .story-like-btn{display:inline-flex;align-items:center;gap:6px;width:auto;min-height:38px;margin:0;padding:7px 16px;border:1px solid var(--line);border-radius:999px;background:var(--wash);color:var(--ink);font-size:var(--caption-size);font-weight:500}
+.comments .story-like-btn.liked{background:var(--selected);border-color:var(--strong-line);color:var(--accent);font-weight:600}
+.comments .story-like-btn.just-liked image{animation:comment-pop .34s var(--ease-out)}
+@keyframes comment-pop{0%{transform:scale(1)}40%{transform:scale(1.32) rotate(-8deg)}75%{transform:scale(.92)}100%{transform:scale(1)}}
+.story-like-btn image{width:17px;height:17px;flex-shrink:0}
+.story-like-names{font-size:var(--caption-size);color:var(--muted);flex:1;min-width:0}
+.comments-header{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
+.comments-header .subheading{margin:0;font-size:var(--small-size)}
+.comments .subscribe-link{width:auto;min-height:32px;margin:0;padding:4px 0;border:0;background:transparent;color:var(--muted);font-size:var(--caption-size);font-weight:400}
+.comments-empty{padding:16px 0 8px;font-size:var(--caption-size);color:var(--muted)}
+.comment{border-top:1px solid var(--line);padding:14px 0}
+.comment:first-of-type{border-top:0}
+.comment.reply{margin-left:16px;padding:10px 0 10px 12px;border-top:0;border-left:2px solid var(--line)}
+.comment-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.comment-author-wrap{display:flex;align-items:center;gap:6px;min-width:0}
+.comment-author{font-size:var(--caption-size);font-weight:600;color:var(--ink)}
+.comment-reply-badge{font-size:12px;color:var(--muted);background:var(--wash);padding:1px 6px;border-radius:4px}
+.comment-tools{display:flex;align-items:center;gap:4px;flex-shrink:0}
+.comments .comment-tool{display:inline-flex;align-items:center;gap:3px;width:auto;min-height:30px;margin:0;padding:4px 8px;border:0;border-radius:999px;background:transparent;color:var(--muted);font-size:13px;font-weight:400}
+.comments .comment-tool.liked{color:var(--accent);font-weight:600}
+.comment-tool image{width:14px;height:14px}
+.comments .comment-tool.comment-delete{color:var(--danger)}
+.comment-text{margin-top:6px;font-size:var(--control-size);line-height:1.7;color:var(--ink)}
+.comments .comment-audio{display:inline-flex;align-items:center;gap:6px;width:auto;min-height:36px;margin:8px 0 0;padding:6px 14px;border:1px solid var(--line);border-radius:18px;background:var(--wash);color:var(--ink);font-size:var(--caption-size)}
+.comment-audio image{width:16px;height:16px}
+.comment-composer-wrap{margin-top:16px;padding-top:14px;border-top:1px solid var(--line)}
+.replying-bar,.clip-bar{display:flex;align-items:center;justify-content:space-between;padding:4px 10px 8px;font-size:var(--caption-size);color:var(--muted)}
+.comments .replying-cancel{width:auto;min-height:28px;margin:0;padding:2px 8px;border:0;background:transparent;color:var(--accent);font-size:var(--caption-size)}
+.comment-composer{display:flex;align-items:center;gap:6px;padding:5px 6px;background:var(--wash);border:1px solid var(--line);border-radius:24px}
+.comments .voice-trigger{display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;width:38px;min-width:38px;height:38px;min-height:38px;margin:0;padding:0;border:0;border-radius:50%;background:#fff;color:var(--ink);font-size:12px}
+.comments .voice-trigger.recording-active,.comments .voice-trigger.privacy-trigger{width:auto;padding:0 12px;border-radius:19px;background:var(--accent);color:#fff}
+.voice-trigger image{width:19px;height:19px}
+.comments .comment-input{flex:1;min-width:0;height:38px;margin:0;padding:0 8px;border:0;background:transparent;font-size:var(--control-size);color:var(--ink)}
+.recording-status{flex:1;padding:0 8px;font-size:var(--caption-size);color:var(--muted)}
+.comments .comment-send{width:auto;min-width:64px;min-height:36px;height:36px;margin:0;padding:0 16px;border-radius:18px;font-size:var(--caption-size)}

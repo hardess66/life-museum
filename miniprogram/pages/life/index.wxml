@@ -1,12 +1,143 @@
-<view class="page home-page tab-page" style="{{readingStyle}}">
-  <view wx:if="{{error}}" class="error">{{error}}<button bindtap="reload">重新加载</button></view>
-  <block wx:if="{{person}}">
-    <button class="person-switch" bindtap="family" hover-class="pressed"><view class="initial">{{initial}}</view><view class="grow"><view class="person-name">{{person.name}}</view><view class="small">{{count ? '已珍藏 ' + count + ' 段往事' : '从一段往事开始'}}</view></view><text class="switch-label">切换 ›</text></button>
-    <view class="home-intro invitation"><view class="eyebrow">人生博物馆</view><view class="home-title">把记得的，<text class="title-blue">慢慢说出来。</text></view></view>
-    <button class="primary speak-entry begin-chat" bindtap="begin" hover-class="pressed"><view class="mic-box"><image class="ui-icon large-icon" src="/assets/ui/mic-white.png" mode="aspectFit" aria-hidden="true" /></view><view class="grow"><view class="entry-title">开始聊聊</view><view class="entry-sub">说说往事，我帮你慢慢记录</view></view><image class="ui-icon " src="/assets/ui/chevron-white.png" mode="aspectFit" aria-hidden="true" /></button>
-    <view class="quick-actions direct-entry"><button bindtap="write" hover-class="pressed"><image class="ui-icon " src="/assets/ui/edit-blue.png" mode="aspectFit" aria-hidden="true" /><text>写一段文字</text></button><button bindtap="speak" hover-class="pressed"><image class="ui-icon " src="/assets/ui/mic-blue.png" mode="aspectFit" aria-hidden="true" /><text>直接录音</text></button></view>
-    <button wx:if="{{resume}}" class="resume-row" bindtap="continueStory" hover-class="pressed"><view class="grow"><view class="resume-label">接着上次，继续记录</view><view class="resume-title">{{resume.title}}</view></view><text>›</text></button>
-    <view wx:for="{{recent}}" wx:key="id" class="story-row" data-id="{{item.id}}" bindtap="detail" hover-class="pressed"><view class="story-meta"><text>{{item.timeLabel}}</text><text>{{item.type}}</text></view><view class="item-title">{{item.title}}</view><view class="story-excerpt">{{item.summary}}</view></view>
-    <view class="home-footer"><text class="link" bindtap="sync">{{syncLabel}} ›</text></view>
-  </block>
+<view class="viewport-probe" aria-hidden="true"></view>
+<view class="page guided-page {{keyboardOpen ? 'keyboard-open' : ''}}" style="{{readingStyle}}bottom:{{keyboardInset}}px;">
+  <view class="conversation-header" style="padding-top:{{navTop}}px;">
+    <button class="header-button" bindtap="openSidebar" aria-label="打开侧边栏" disabled="{{voiceBusy || photoBusy}}"><image class="ui-icon" src="/assets/ui/menu-ink.png" mode="aspectFit" aria-hidden="true" /></button>
+    <view class="header-context"><view class="conversation-title">{{targetTitle ? '补充回忆' : '人生博物馆'}}</view><view wx:if="{{answerCount || photoCount}}" class="conversation-context">{{person.name}}</view></view>
+    <button class="header-button bell-button" bindtap="notifications" aria-label="系统通知" disabled="{{voiceBusy || photoBusy}}"><image class="ui-icon" src="/assets/ui/bell-ink.png" mode="aspectFit" aria-hidden="true" /><view wx:if="{{unreadCount}}" class="notification-dot"></view></button>
+  </view>
+  <view wx:if="{{syncError}}" class="error">{{syncError}}<button bindtap="retrySync">重试</button></view>
+  <view class="conversation-area">
+    <scroll-view class="conversation-scroll" scroll-y scroll-into-view="{{scrollTarget}}" scroll-with-animation bindscroll="scrollChanged" bindtouchstart="touchConversation">
+      <view class="conversation-content {{emptyChat ? 'empty-conversation' : ''}}">
+        <view wx:if="{{emptyChat}}" class="conversation-intro">
+          <view class="intro-title">{{canChat ? '今天想记录些什么' : person.name + '的回忆'}}</view>
+        </view>
+        <view wx:if="{{commentCard}}" class="story-preview comment-card"><view class="preview-label">家人评论</view><view class="item-title">{{commentCard.title}}</view><view class="comment-card-body pre">{{commentCard.authorName}}：{{commentCard.text || '语音留言'}}</view><button wx:if="{{commentCard.seconds}}" class="tool-button comment-audio-btn" bindtap="playComment">听留言 · {{commentCard.seconds}} 秒</button></view>
+        <view wx:for="{{messages}}" wx:key="id" id="message-{{item.id}}" class="message message-{{item.role}} {{item.enter ? 'message-enter' : ''}}">
+          <view wx:if="{{item.role === 'assistant' && answerCount}}" class="assistant-label">记忆助手</view><view class="message-bubble pre" user-select>{{item.content}}</view>
+          <view wx:if="{{item.sources.length}}" class="message-sources"><button wx:for="{{item.sources}}" wx:for-item="sourceId" wx:for-index="sourceIndex" wx:key="*this" class="source-button" data-id="{{sourceId}}" bindtap="source">{{item.sources.length > 1 ? '原声 ' + (sourceIndex + 1) : '回听原声'}} ›</button></view>
+          <view wx:if="{{stage === 'supplement_confirm' && item.role === 'assistant' && index === messages.length - 1 && !supplementing && !extracting && !hasDraft}}" class="question-tools"><button class="secondary" bindtap="supplement">补充</button><button class="primary" bindtap="organize">没有了</button></view>
+        </view>
+        <view wx:if="{{asking}}" class="thinking"><text>正在想下一句……</text><button class="skip-question" bindtap="skipQuestion">跳过等待</button></view>
+        <view wx:if="{{extracting}}" class="process-status"><view class="activity-dot"></view>{{cardRevising ? '正在修改故事…' : '正在整理故事…'}}</view>
+        <view wx:if="{{notice}}" class="conversation-notice">{{notice}}</view>
+        <view wx:if="{{error}}" class="error">{{error}}<button wx:if="{{!record}}" bindtap="retryInit">重试打开</button></view>
+        <view wx:if="{{preview}}" id="story-preview" class="story-preview">
+          <view class="preview-label">{{preview.confirmed ? '已入馆' : '故事核对'}}</view>
+          <view wx:for="{{preview.candidates}}" wx:key="id" id="segment-{{item.id}}" class="card-segment">
+            <block wx:if="{{editingSegment && editingSegment.id === item.id && !preview.confirmed}}">
+              <event-form value="{{editingSegment}}" section="all" show-evidence="{{false}}" edit-people="{{true}}" bindchange="changeSegment" />
+              <button class="secondary finish-edit-btn" bindtap="finishSegment">完成修改</button>
+            </block>
+            <block wx:else>
+              <view class="item-title" data-id="{{item.id}}" bindtap="tapSegment">{{item.title || '未命名故事'}}</view>
+              <view class="segment-meta" data-id="{{item.id}}" bindtap="tapSegment">{{item.time.raw || '时间待补充'}}{{item.location ? ' · ' : ''}}{{item.location}}</view>
+              <view wx:if="{{item.people.length}}" class="segment-meta segment-people">人物：{{item.people}}</view>
+              <view class="preview-summary pre" data-id="{{item.id}}" bindtap="tapSegment">{{item.summary || '填写故事内容'}}</view>
+              <view wx:if="{{!preview.confirmed && item.issues.length}}" class="segment-issue" wx:for="{{item.issues}}" wx:for-item="issue" wx:key="*this">{{issue}}</view>
+            </block>
+            <memory-photos wx:if="{{!eventId}}" id="photos-{{item.id}}" record-ids="{{[record.id]}}" editable-id="{{record.id}}" filtered="{{true}}" asset-ids="{{item.photoIds || []}}" bindbusy="photoState" bindchange="photosChanged" />
+            <view wx:if="{{!preview.confirmed && editingSegment.id !== item.id && preview.candidates.length > 1}}" class="segment-actions">
+              <button class="tool-button" data-id="{{item.id}}" bindtap="editSegment">修改</button>
+              <button class="tool-button" data-id="{{item.id}}" bindtap="toggleSegment">{{item.selected ? '已选入馆' : '选入馆'}}</button>
+            </view>
+          </view>
+        <memory-photos wx:if="{{!eventId}}" id="chat-photos" record-ids="{{[record.id]}}" editable-id="{{record.id}}" filtered="{{true}}" asset-ids="{{commonPhotoIds}}" bindbusy="photoState" bindchange="photosChanged" />
+          <view wx:if="{{chooseFor}}" id="card-targets" class="segment-picker">
+            <view class="segment-meta">{{chooseFor === 'edit' ? '要修改哪一段？' : '照片放在哪一段？'}}</view>
+            <button wx:for="{{preview.candidates}}" wx:key="id" class="secondary" data-id="{{item.id}}" bindtap="pickSegment">{{item.title || '第 ' + (index + 1) + ' 段'}}</button>
+            <button class="tool-button" bindtap="cancelSegmentChoice">取消</button>
+          </view>
+          <view wx:if="{{!preview.confirmed && (!editingSegment || preview.candidates.length > 1)}}" class="card-footer">
+            <button wx:if="{{preview.candidates.length === 1}}" class="secondary card-edit-btn" data-id="{{preview.candidates[0].id}}" bindtap="editSegment" disabled="{{cardBusy || voiceBusy || photoBusy || extracting}}">修改</button>
+            <button wx:if="{{preview.candidates.length}}" class="primary" bindtap="confirmCard" disabled="{{!preview.selectedCount || cardBusy || voiceBusy || photoBusy || extracting}}" loading="{{cardBusy}}">{{canManageMemory || canPublish ? '保存' : '提交给档案管理人'}}</button>
+          </view>
+        </view>
+        <button wx:if="{{canManualOrganize}}" class="secondary" bindtap="manualOrganize" disabled="{{voiceBusy}}">自己整理这段记忆</button>
+        <memory-photos wx:if="{{record && !preview}}" id="chat-photos" record-ids="{{[record.id]}}" editable-id="{{record.id}}" bindbusy="photoState" bindchange="photosChanged" />
+        <block wx:if="{{eventId && (stage === 'photo_prompt' || stage === 'completed')}}">
+          <view class="message message-assistant"><view class="message-bubble">是否要为新故事添加图片？</view>
+            <view wx:if="{{stage === 'photo_prompt'}}" class="question-tools"><button class="primary" bindtap="addStoryPhotos" disabled="{{photoBusy || eventPhotoIds.length >= 4}}">添加</button><button class="secondary" bindtap="completeStory" disabled="{{photoBusy}}">不用了</button></view>
+          </view>
+          <memory-photos id="story-photos" event-id="{{eventId}}" record-ids="{{[record.id]}}" editable-id="{{record.id}}" filtered="{{true}}" asset-ids="{{eventPhotoIds}}" bindbusy="photoState" bindchange="photosChanged" />
+          <view wx:if="{{stage === 'completed'}}" class="message message-assistant"><view class="message-bubble">新故事已入馆，可到博物馆查看！</view></view>
+        </block>
+        <view id="conversation-end" class="conversation-bottom"></view>
+      </view>
+    </scroll-view>
+    <button wx:if="{{showJump}}" class="jump-latest" bindtap="scrollLatest">回到最新</button>
+  </view>
+  <view wx:if="{{continuationDone}}" class="composer" style="padding-bottom:{{keyboardOpen ? 8 : safeBottom + 8}}px;"><button class="primary" bindtap="openTarget">查看已补充的故事</button></view>
+  <view wx:elif="{{stage === 'completed' || stage === 'photo_prompt'}}" class="composer completed-composer" style="padding-bottom:{{safeBottom + 10}}px;">
+    <view wx:if="{{stage === 'completed'}}" class="completed-bar">
+      <button class="secondary" bindtap="newConversation">开启新对话</button>
+      <button class="primary" bindtap="museum">进入博物馆</button>
+    </view>
+  </view>
+  <view wx:elif="{{record}}" class="composer" style="padding-bottom:{{keyboardOpen ? 8 : safeBottom + 8}}px;">
+    <view wx:if="{{voiceError || voiceHint || voiceBusy || voicePending || voiceRetryAudio}}" class="voice-feedback">
+      <view wx:if="{{voiceBusy && !voiceRecording}}" class="voice-progress"><view class="activity-dot"></view>{{voiceTranscribing ? '原声已保存，正在转成文字…' : voiceSaving ? '正在保存原声…' : '正在准备麦克风…'}}</view>
+      <view wx:if="{{voiceError}}" class="voice-error">{{voiceError}}</view><view wx:if="{{voiceHint && !voiceBusy}}" class="voice-hint">{{voiceHint}}</view>
+      <view wx:if="{{voicePending && !voiceBusy && !voiceHint}}" class="voice-hint">原声已保存，可以继续转成文字或回听。</view>
+      <view class="voice-recovery">
+        <button wx:if="{{voiceRetryAudio}}" bindtap="retryInlineAudio" disabled="{{voiceBusy}}">重试保存原声</button>
+        <button wx:if="{{voicePending && !voiceBusy}}" bindtap="transcribeInline" disabled="{{asking || extracting}}">{{voicePending.transcribed ? '放入输入框' : '继续转成文字'}}</button>
+        <button wx:if="{{voicePending && !voiceBusy}}" bindtap="inlineSource">回听原声</button>
+        <button wx:if="{{voiceNeedSettings}}" bindtap="voiceSettings">打开麦克风设置</button>
+      </view>
+    </view>
+    <view wx:if="{{voiceDraftCount && !voicePending && !voiceBusy}}" class="draft-voice-source"><text>已转成文字 · 核对后发送</text><button bindtap="inlineSource">回听原声</button></view>
+    <view wx:if="{{voiceRecording && voiceControl === 'tap'}}" class="tap-recording"><view class="row between wrap"><text>正在录音 {{voiceClock}} / 03:00</text><button class="cancel-voice" bindtap="cancelInline">取消录音</button></view></view>
+    <view wx:if="{{voiceRecording && voiceSeconds >= 170}}" class="recording-limit">还剩 {{180 - voiceSeconds}} 秒，这段结束后可以继续讲。</view>
+    <view wx:if="{{emptyChat && !hasDraft && !voiceBusy && recommendations.length}}" class="recommendations" style="max-height:{{recommendationMaxHeight || 230}}px">
+      <view class="recommendations-head">为你推荐</view>
+      <button wx:for="{{recommendations}}" wx:key="id" class="rec-item {{item.kind !== 'topic' ? 'rec-priority' : ''}}" data-index="{{index}}" bindtap="chooseRecommendation" hover-class="pressed">
+        <text wx:if="{{item.kind === 'resume'}}" class="rec-tag">续讲</text>
+        <text wx:elif="{{item.kind === 'date'}}" class="rec-tag">纪念</text>
+        <text wx:elif="{{item.kind === 'comment'}}" class="rec-tag">留言</text>
+        <text class="rec-text">{{item.text}}</text>
+        <image class="rec-chevron" src="/assets/ui/chevron-muted.png" mode="aspectFit" aria-hidden="true" />
+      </button>
+    </view>
+    <view class="composer-input {{voiceMode ? 'voice-mode' : ''}} {{voiceRecording ? 'is-recording' : ''}}"><button class="mode-toggle" hover-class="pressed" bindtap="voice" disabled="{{asking || extracting || voiceBusy}}" aria-label="{{voiceMode ? '切换为文字输入' : '切换为语音输入'}}"><image class="ui-icon" src="/assets/ui/{{voiceMode ? 'keyboard' : 'mic'}}-ink.png" mode="aspectFit" aria-hidden="true" /><text class="mode-label">{{voiceMode ? '打字' : '说话'}}</text></button>
+      <view hidden="{{voiceMode}}" class="text-input-slot"><textarea id="story-chat-input" class="chat-input" style="height:{{inputHeight}}px;line-height:{{inputLineHeight}}px;" fixed="{{true}}" disable-default-padding="{{true}}" hidden="{{voiceMode || sidebarOpen || showMore || voicePrivacy}}" focus="{{inputFocus}}" bindfocus="inputFocused" bindblur="inputBlurred" value="{{draft}}" bindinput="editDraft" maxlength="{{remaining}}" auto-height="{{false}}" adjust-position="{{false}}" hold-keyboard confirm-type="send" bindconfirm="send" bindkeyboardheightchange="keyboardChanged" bindlinechange="inputLinesChanged" cursor-spacing="16" show-confirm-bar="{{false}}" disabled="{{extracting || cardBusy}}" placeholder="{{preview && !preview.confirmed ? '补充内容，或说说哪里要改…' : '说说往事…'}}" aria-label="讲述内容，转写后可以修改" placeholder-style="color:#8a9097" /></view>
+      <button wx:if="{{voiceMode && voiceControl === 'tap'}}" class="tap-to-talk primary" hover-class="pressed" bindtap="tapRecord" disabled="{{asking || extracting || voiceTranscribing || voiceSaving || voiceStarting || voiceRetryAudio}}">{{voiceRecording ? '结束录音，转成文字' : voiceTranscribing ? '正在转成文字…' : voiceSaving ? '正在保存…' : voiceStarting ? '准备中…' : '点击说话'}}</button>
+      <view wx:elif="{{voiceMode}}" class="hold-to-talk {{voiceRecording ? 'holding' : ''}}" catchtouchstart="holdStart" catchtouchmove="holdMove" catchtouchend="holdEnd" catchtouchcancel="holdCancel" aria-role="button" aria-label="按住录音，松手转成文字，上滑取消"><text>{{voiceTranscribing ? '正在转成文字…' : voiceSaving ? '正在保存…' : voiceStarting ? '准备中…' : voiceRecording ? '松手转成文字' : '按住说话'}}</text></view>
+      <button class="photo-button" bindtap="addPhoto" disabled="{{asking || extracting || voiceBusy || photoBusy || photoCount >= 4}}" aria-label="选择照片"><image class="ui-icon" src="/assets/ui/photo-ink.png" mode="aspectFit" aria-hidden="true" /></button>
+      <button wx:if="{{!voiceMode || hasDraft}}" class="send-button primary" hover-class="pressed" bindtap="send" disabled="{{asking || extracting || voiceBusy || !hasDraft}}" aria-label="发送文字"><image class="ui-icon " src="/assets/ui/send-white.png" mode="aspectFit" aria-hidden="true" /></button>
+      <button wx:elif="{{voiceStarting && voiceControl === 'tap'}}" class="cancel-voice" bindtap="cancelInline">取消</button>
+    </view>
+
+    <view wx:if="{{(answerCount || hasDraft || photoCount) && !voiceBusy && !asking}}" class="row between composer-actions">
+      <button class="conversation-more" bindtap="more" aria-label="更多聊天操作"><image class="ui-icon" src="/assets/ui/more-ink.png" mode="aspectFit" aria-hidden="true" /></button>
+    </view>
+
+  </view>
+  <view wx:if="{{voiceRecording && voiceControl === 'hold'}}" class="recording-overlay {{voiceCancel ? 'cancel-recording' : ''}}" aria-hidden="true">
+    <view class="recording-panel"><view class="recording-clock">{{voiceClock}}<text> / 03:00</text></view><view class="recording-tip">{{voiceCancel ? '松手取消' : '松手转成文字，上滑取消'}}</view><view class="voice-wave"><view wx:for="{{voiceBars}}" wx:key="id" style="animation-delay:{{item.delay}}ms;" class="wave-bar"></view></view></view>
+  </view>
+  <view wx:if="{{voicePrivacy}}" class="privacy-mask"><view class="privacy-dialog"><view class="subheading">用声音输入</view><view class="muted">开始后使用麦克风。结束录音后，原声会交给千问转成文字，供你核对。点击“发送”才加入对话。取消的录音不会保存或转写。保留的原声先存本机，联网后同步到私有云存储。</view><button class="privacy-contract" bindtap="voiceContract">阅读{{voicePrivacyName}}</button><button id="guided-privacy-agree" class="primary" open-type="agreePrivacyAuthorization" bindagreeprivacyauthorization="agreeVoicePrivacy">同意</button><button class="privacy-later" bindtap="rejectVoicePrivacy">继续打字</button></view></view>
+</view>
+
+<view wx:if="{{celebrate}}" class="completion-mask" style="{{readingStyle}}"><view class="completion-panel"><view class="completion-icon-wrap"><image src="/assets/ui/success-ink.png" mode="aspectFit" /></view><view class="completion-title">新故事已入馆</view><view class="completion-actions"><button class="secondary" bindtap="newConversation">开启新对话</button><button class="primary" bindtap="museum">进入博物馆</button></view></view></view>
+<view class="chat-menu-mask {{showMore ? 'is-open' : ''}}" style="{{readingStyle}}" bindtap="closeMore" catchtouchmove="blockMenu" aria-hidden="{{!showMore}}"><view class="chat-menu" catchtap="blockMenu"><button data-action="save" bindtap="menuAction">保存到本机</button><button data-action="detail" bindtap="menuAction">查看原文与原声</button><button data-action="settings" bindtap="menuAction">设置</button><button wx:if="{{canDeleteChat}}" class="chat-menu-delete" data-action="delete" bindtap="menuAction">删除这段聊天</button><button bindtap="closeMore">取消</button></view></view>
+<delete-record id="chat-delete" hide-entry="{{true}}" record-id="{{deleteRecordId}}" bindbeforedelete="beforeChatDelete" binddeletefailed="chatDeleteFailed" binddeleted="chatDeleted" />
+
+<view class="sidebar-mask {{sidebarOpen ? 'is-open' : ''}}" style="{{readingStyle}}" bindtap="closeSidebar" catchtouchmove="blockMenu" aria-hidden="{{!sidebarOpen}}">
+  <view class="sidebar" catchtap="blockMenu" style="padding-top:{{navTop}}px;">
+    <view class="sidebar-heading"><text>人生博物馆</text><button bindtap="closeSidebar" aria-label="关闭侧边栏"><image class="ui-icon" src="/assets/ui/close-ink.png" mode="aspectFit" aria-hidden="true" /></button></view>
+    <scroll-view class="sidebar-body" scroll-y>
+      <view class="sidebar-nav">
+        <button class="new-conversation" wx:if="{{canChat}}" bindtap="newConversation" disabled="{{asking || extracting || photoBusy}}"><image class="nav-icon" src="/assets/ui/add-ink.png" mode="aspectFit" aria-hidden="true" />新对话</button>
+        <button data-page="museum" bindtap="sidebarPage"><image class="nav-icon" src="/assets/ui/museum-ink.png" mode="aspectFit" aria-hidden="true" />博物馆</button>
+        <button data-page="relations" bindtap="sidebarPage"><image class="nav-icon" src="/assets/ui/relations-ink.png" mode="aspectFit" aria-hidden="true" />关系网</button>
+        <button data-page="records" bindtap="sidebarPage"><image class="nav-icon" src="/assets/ui/records-ink.png" mode="aspectFit" aria-hidden="true" />我的记录</button>
+        <button data-page="family" bindtap="sidebarPage"><image class="nav-icon" src="/assets/ui/family-ink.png" mode="aspectFit" aria-hidden="true" />家人与成员</button>
+        <button data-page="mine" bindtap="sidebarPage"><image class="nav-icon" src="/assets/ui/user-ink.png" mode="aspectFit" aria-hidden="true" />我的</button>
+      </view>
+      <view class="history-label">历史对话</view>
+      <view class="sidebar-history"><button wx:for="{{history}}" wx:key="id" class="history-item {{item.active ? 'active' : ''}}" data-id="{{item.id}}" bindtap="openHistory">{{item.title}}</button><view wx:if="{{!history.length}}" class="history-empty">暂无历史对话</view></view>
+    </scroll-view>
+    <button class="sidebar-account" data-page="family" bindtap="sidebarPage"><view class="sidebar-avatar">{{person.name[0]}}</view><text>{{person.name}}</text><image class="account-chevron" src="/assets/ui/chevron-ink.png" mode="aspectFit" aria-hidden="true" /></button>
+  </view>
 </view>

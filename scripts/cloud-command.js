@@ -12,8 +12,8 @@ if (process.argv[2] === '--configure-ai') {
   const values = {
     AI_API_KEY: env.AI_API_KEY.trim(),
     AI_BASE_URL: env.AI_BASE_URL || 'https://dashscope.aliyuncs.com/compatible-mode/v1',
-    AI_TEXT_MODEL: env.AI_TEXT_MODEL || 'qwen3.7-flash',
-    AI_ASR_MODEL: env.AI_ASR_MODEL || 'qwen3-asr-flash',
+    AI_TEXT_MODEL: env.AI_TEXT_MODEL || 'deepseek-v4.1-flash-1017',
+    AI_ASR_MODEL: env.AI_ASR_MODEL || 'qwen-audio-3.1-asr-flash',
     AI_TIMEOUT_MS: env.AI_TIMEOUT_MS || '90000'
   };
   // 密钥只进入当前进程内存和官方 HTTPS 配置请求，不进入 argv 命令文本或临时 JSON。

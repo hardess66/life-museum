@@ -1,1 +1,10 @@
-{"navigationBarTitleText":"人生博物馆"}
+{
+  "navigationBarTitleText": "人生博物馆",
+  "navigationStyle": "custom",
+  "disableScroll": true,
+  "usingComponents": {
+    "delete-record": "/components/delete-record/index",
+    "event-form": "/components/event-form/index",
+    "memory-photos": "/components/memory-photos/index"
+  }
+}

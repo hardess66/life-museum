@@ -1,0 +1,16 @@
+<view wx:if="{{photos.length || busy || error}}" class="memory-photos layout-{{layout}}">
+  <view wx:if="{{photos.length}}" class="photo-grid count-{{photos.length}}">
+    <view wx:for="{{photos}}" wx:key="assetId" class="photo-cell">
+      <button class="photo-tile" data-url="{{item.url}}" bindtap="preview" aria-label="查看照片">
+        <image wx:if="{{item.url}}" class="photo-img {{item.loaded ? 'is-loaded' : ''}}" src="{{item.url}}" mode="aspectFill" data-id="{{item.assetId}}" bindload="imageLoaded" binderror="imageFailed" />
+        <text wx:else class="photo-retry">点击重试</text>
+      </button>
+      <button wx:if="{{removable}}" class="photo-remove" data-id="{{item.assetId}}" catchtap="remove" aria-label="移除照片">
+        <image src="/assets/ui/close-white.png" mode="aspectFit" aria-hidden="true" />
+      </button>
+      <view wx:if="{{item.caption}}" class="photo-caption">{{item.caption}}</view>
+    </view>
+  </view>
+  <view wx:if="{{progress}}" class="photo-status">{{progress}}</view>
+  <view wx:if="{{error}}" class="photo-error">{{error}}</view>
+</view>

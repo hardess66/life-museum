@@ -1,0 +1,27 @@
+<view class="page share-page" style="{{readingStyle}}">
+  <view wx:if="{{error}}" class="error">{{error}}</view>
+  <block wx:if="{{title}}">
+    <view class="share-story-card">
+      <view class="share-badge">待分享故事</view>
+      <view class="subheading share-title">{{title}}</view>
+      <view class="excerpt">{{summary}}</view>
+    </view>
+    <view class="subheading share-section-title">选择谁可以查看</view>
+    <radio-group class="scope-list" bindchange="choose">
+      <label wx:for="{{options}}" wx:key="id" class="scope-card {{scope === item.id ? 'selected' : ''}}">
+        <radio class="scope-radio" disabled="{{revoking}}" value="{{item.id}}" checked="{{scope === item.id}}" color="#252b32" />
+        <view class="scope-body">
+          <view class="scope-title">{{item.title}}</view>
+          <view wx:if="{{item.desc}}" class="scope-desc">{{item.desc}}</view>
+        </view>
+        <view class="scope-indicator {{scope === item.id ? 'checked' : ''}}"></view>
+      </label>
+    </radio-group>
+    <view class="share-note">分享链接 30 天内有效，你可随时在下方撤回。</view>
+    <view class="share-footer">
+      <button wx:if="{{token || busy}}" class="primary" open-type="share" disabled="{{!token || busy}}" loading="{{busy}}">{{busy ? '正在准备卡片…' : '发送给微信好友'}}</button>
+      <button wx:else class="primary" bindtap="prepare">重试生成分享卡片</button>
+      <button wx:if="{{hasShares}}" class="secondary revoke-btn" disabled="{{busy}}" bindtap="revoke">撤回已发出的分享</button>
+    </view>
+  </block>
+</view>

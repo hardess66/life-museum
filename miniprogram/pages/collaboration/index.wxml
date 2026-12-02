@@ -1,0 +1,20 @@
+<view class="page" style="{{readingStyle}}">
+  <view class="eyebrow">{{family.name}}</view><view class="heading">成员与邀请</view>
+  <view wx:if="{{loading}}" class="muted">正在加载…</view><view wx:if="{{error}}" class="error">{{error}}</view>
+  <view wx:if="{{requests.length}}" class="section"><view class="subheading">待确认身份</view>
+    <view wx:for="{{requests}}" wx:key="id" class="card"><view>{{item.name}} → {{item.personName}}</view><view class="row"><button data-id="{{item.id}}" data-approve="{{false}}" bindtap="review" disabled="{{busy}}">拒绝</button><button class="primary" data-id="{{item.id}}" data-approve="{{true}}" bindtap="review" disabled="{{busy}}">确认本人</button></view></view>
+  </view>
+  <view wx:if="{{canInvite && people.length}}" class="card section"><view class="subheading">邀请本人加入</view>
+    <picker range="{{people}}" range-key="name" value="{{targetIndex}}" bindchange="target" disabled="{{busy}}"><view class="pick">{{people[targetIndex].name}} ▾</view></picker>
+    <button class="secondary section" bindtap="generate" disabled="{{busy}}" loading="{{busy}}">生成邀请</button>
+    <block wx:if="{{invitation}}"><button class="primary section" open-type="share" disabled="{{busy}}">发送给微信好友</button><button bindtap="copyLink" disabled="{{busy}}">复制小程序链接</button></block>
+  </view>
+  <view wx:for="{{invites}}" wx:key="id" class="member-row"><view>{{item.date}} 到期</view><text class="danger" data-id="{{item.id}}" bindtap="revoke">撤销邀请</text></view>
+  <view class="section"><view class="subheading">档案权限</view>
+    <picker wx:if="{{managedPeople.length}}" range="{{managedPeople}}" range-key="name" value="{{managedIndex}}" bindchange="managed" disabled="{{busy}}"><view class="pick">{{managedPeople[managedIndex].name}} ▾</view></picker>
+    <view wx:if="{{!managedPeople.length}}" class="muted">暂无可管理档案</view>
+    <view wx:for="{{users}}" wx:key="userId" class="card"><view>{{item.name}}{{item.self ? '（你）' : ''}}</view>
+      <block wx:if="{{!item.self && managedPeople.length}}"><picker range="{{permissions}}" value="{{item.permissionIndex}}" data-id="{{item.userId}}" bindchange="permission" disabled="{{busy}}"><view class="permission">{{permissions[item.permissionIndex]}} ▾</view></picker><button data-id="{{item.userId}}" bindtap="transfer" disabled="{{busy}}">设为档案管理人</button></block>
+    </view>
+  </view>
+</view>

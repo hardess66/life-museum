@@ -1,13 +1,22 @@
 <view class="page login-page" style="{{readingStyle}}">
-  <view class="eyebrow">人生博物馆 · 家人的记忆</view>
-  <view class="memory-mark"><view class="ring ring-one"></view><view class="ring ring-two"></view><view class="ring ring-three"></view><text>家</text></view>
-  <view class="heading">把一家人的故事，<text>\n</text>留在一起。</view>
-  <view class="muted intro">为父母、祖辈，也为自己，珍藏值得记住的时刻。</view>
-  <view class="login-status section">
-    <view class="subheading">{{busy ? '正在验证微信身份…' : error ? '暂时未能登录' : '使用微信身份继续'}}</view>
-    <view class="muted">{{busy ? '正在连接你的记忆册，请稍候。' : '无需手机号或密码，故事与你的微信身份关联。'}}</view>
+  <view class="login-brand"><view class="brand-mark">忆</view><view class="heading">人生博物馆</view><view class="login-greeting">今天，想聊点什么？</view></view>
+  <view class="login-actions">
+    <view wx:if="{{error}}" class="error">{{error}}</view>
+    <button wx:if="{{showJoin}}" bindtap="joinFamily">申请加入家庭</button>
+    <button wx:if="{{returning}}" class="wechat-login" bindtap="login" loading="{{busy}}" disabled="{{busy}}">微信一键登录</button>
+    <button wx:elif="{{!privacyReady || privacyNeeded}}" class="wechat-login" bindtap="preparePhone" loading="{{privacyChecking}}" disabled="{{privacyChecking || busy}}">微信一键登录</button>
+    <button wx:else class="wechat-login" open-type="getPhoneNumber" bindgetphonenumber="phoneLogin" loading="{{busy}}" disabled="{{busy || privacyChecking}}">微信一键登录</button>
+    <view wx:if="{{!returning}}" class="login-consent">授权微信手机号以完成登录</view>
+    <button class="privacy-link" bindtap="privacy">隐私保护指引</button>
   </view>
-  <view wx:if="{{error}}" class="error">{{error}}</view>
-  <button class="primary" bindtap="login" loading="{{busy}}" disabled="{{busy}}">{{busy ? '正在登录…' : error ? '重新登录' : '微信登录'}}</button>
-  <view class="note small">首次使用登录后建立记忆册；已有资料会自动恢复。昵称只用于显示，不影响账号识别。</view>
+  <view wx:if="{{showPrivacy}}" class="login-privacy-mask">
+    <view class="login-privacy-dialog" role="dialog" aria-modal="true" aria-label="隐私保护指引">
+      <view class="subheading">隐私保护指引</view>
+      <view class="privacy-purpose">登录将使用你授权的微信手机号。</view>
+      <button class="privacy-contract" bindtap="privacy">阅读{{privacyName}}</button>
+      <view wx:if="{{error}}" class="error">{{error}}</view>
+      <button id="login-privacy-agree" class="wechat-login" open-type="agreePrivacyAuthorization" bindagreeprivacyauthorization="agreePrivacy">同意</button>
+      <button class="privacy-link" bindtap="closePrivacy">暂不同意</button>
+    </view>
+  </view>
 </view>

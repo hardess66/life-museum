@@ -1,1 +1,24 @@
-["lm_users","lm_families","lm_memberships","lm_people","lm_chunks","lm_history","lm_receipts","lm_assets","lm_aiResults","lm_usage","lm_backups","lm_maintenance"]
+[
+  "lm_users",
+  "lm_families",
+  "lm_memberships",
+  "lm_people",
+  "lm_chunks",
+  "lm_history",
+  "lm_receipts",
+  "lm_assets",
+  "lm_aiResults",
+  "lm_usage",
+  "lm_backups",
+  "lm_maintenance",
+  "lm_reminders",
+  "lm_comments",
+  "lm_storyLikes",
+  "lm_shares",
+  "lm_prompts",
+  "lm_joinRequests",
+  "lm_joinCodes",
+  "lm_merges",
+  "lm_familyNotices",
+  "lm_storyNotices"
+]

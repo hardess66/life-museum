@@ -4,20 +4,18 @@
     "pages/life/index",
     "pages/register/index",
     "pages/family/index",
-    "pages/sync/index",
     "pages/museum/index",
     "pages/relations/index",
     "pages/mine/index",
-    "pages/profile/index",
     "pages/editor/index",
     "pages/voice/index",
-    "pages/guided/index",
     "pages/records/index",
     "pages/record-detail/index",
     "pages/confirm/index",
     "pages/event-detail/index",
-    "pages/placeholder/index",
-    "pages/settings/index"
+    "pages/share-permission/index",
+    "pages/invite/index",
+    "pages/notifications/index"
   ],
   "window": {
     "navigationBarTitleText": "人生博物馆",
@@ -26,50 +24,67 @@
     "backgroundColor": "#FFFFFF",
     "backgroundTextStyle": "dark"
   },
-  "tabBar": {
-    "color": "#526D8C",
-    "selectedColor": "#205FCC",
-    "backgroundColor": "#FFFFFF",
-    "borderStyle": "white",
-    "list": [
-      {
-        "pagePath": "pages/life/index",
-        "text": "首页",
-        "iconPath": "assets/life.png",
-        "selectedIconPath": "assets/life-active.png"
-      },
-      {
-        "pagePath": "pages/museum/index",
-        "text": "博物馆",
-        "iconPath": "assets/museum.png",
-        "selectedIconPath": "assets/museum-active.png"
-      },
-      {
-        "pagePath": "pages/relations/index",
-        "text": "家族",
-        "iconPath": "assets/relations.png",
-        "selectedIconPath": "assets/relations-active.png"
-      },
-      {
-        "pagePath": "pages/mine/index",
-        "text": "我的",
-        "iconPath": "assets/mine.png",
-        "selectedIconPath": "assets/mine-active.png"
-      }
-    ],
-    "custom": true
-  },
   "networkTimeout": {
     "request": 110000,
     "uploadFile": 110000
   },
   "permission": {
     "scope.record": {
-      "desc": "用于录制您主动讲述的人生故事，保存原声并按需转写"
+      "desc": "用于录制您主动讲述的故事、语音评论和给家人的祝福"
     }
   },
   "__usePrivacyCheck__": true,
   "style": "v2",
   "lazyCodeLoading": "requiredComponents",
-  "sitemapLocation": "sitemap.json"
+  "sitemapLocation": "sitemap.json",
+  "subPackages": [
+    {
+      "root": "pages/revise",
+      "pages": [
+        "index"
+      ]
+    },
+    {
+      "root": "pages/sync",
+      "pages": [
+        "index"
+      ]
+    },
+    {
+      "root": "pages/reminders",
+      "pages": [
+        "index"
+      ]
+    },
+    {
+      "root": "pages/settings",
+      "pages": [
+        "index"
+      ]
+    },
+    {
+      "root": "pages/profile",
+      "pages": [
+        "index"
+      ]
+    },
+    {
+      "root": "pages/collaboration",
+      "pages": [
+        "index"
+      ]
+    },
+    {
+      "root": "pages/family-manage",
+      "pages": [
+        "index"
+      ]
+    },
+    {
+      "root": "pages/family-join",
+      "pages": [
+        "index"
+      ]
+    }
+  ]
 }

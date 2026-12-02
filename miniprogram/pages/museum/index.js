@@ -1,17 +1,205 @@
 const { readablePage } = require('../../services/reading');
+const account = require('../../services/account');
+const cloud = require('../../services/cloudClient');
 const { openPage } = require('../../utils/navigation');
-const { guard, openRecord } = require('../../utils/page');
-const { groupEvents } = require('../../utils/events');
-const { previewEvents, updateView } = require('../../utils/presentation');
+const { familyTimeline, featured } = require('../../services/museum');
+const haptics = require('../../utils/haptics');
+
 Page(readablePage({
-  data: { person: null, view: 'exhibit', dated: [], undated: [], count: 0, hasMore: false, error: '' },
-  onShow() { this.reload(); },
-  reload() { try { const s = guard(); if (!s) return; if (this._personId !== s.person.id) { this._personId = s.person.id; this._limit = 12; } const events = s.events.filter(e => e.status === 'confirmed'), grouped = groupEvents(events); this._dated = previewEvents(grouped.dated); this._undated = previewEvents(grouped.undated); updateView(this, { person: { id: s.person.id, name: s.person.name }, count: events.length, error: '' }); this.render(); } catch (e) { this.setData({ error: e.message }); } },
-  render() { const limit = this._limit || 12, dated = this._dated || [], undated = this._undated || []; updateView(this, { dated: dated.slice(0,limit), undated: undated.slice(0,Math.max(0,limit-dated.length)), hasMore: dated.length + undated.length > limit }); },
-  more() { this._limit = (this._limit || 12) + 12; this.render(); },
-  onReachBottom() { if (this.data.hasMore) this.more(); },
-  toggle(e) { const view = e.currentTarget.dataset.view; if (view !== this.data.view) this.setData({ view }); },
-  write() { openRecord(null, 'text', this); }, speak() { openRecord(null, 'voice', this); },
-  begin() { openPage(this, { url: '/pages/guided/index?input=voice' }); },
-  detail(e) { openPage(this, { url: '/pages/event-detail/index?id=' + e.currentTarget.dataset.id }); }
+  data: { view: 'mine', filterPersonId: '', familyTabs: [], showHomeLink: false, cards: [], loading: true, error: '', hasMore: false },
+  onShow() {
+    this.setData({ showHomeLink: getCurrentPages().length <= 1 });
+    this.reload();
+  },
+  onHide() { this._epoch++; },
+  onUnload() { this._epoch++; },
+  switchView(e) {
+    const view = e.currentTarget.dataset.view;
+    if (view === this.data.view) return;
+    haptics.tap();
+    this.setData({ view, filterPersonId: '', error: '' });
+    this.reload();
+  },
+  filterPerson(e) {
+    const id = e.currentTarget.dataset.id || '';
+    if (id === this.data.filterPersonId) return;
+    haptics.tap();
+    this.setData({ filterPersonId: id });
+    this._limit = 12;
+    this.render();
+  },
+  applyStates(visible, family) {
+    this._feedbackCache = this._feedbackCache || new Map();
+    this._allCards = familyTimeline(visible).map(c => ({
+      ...c,
+      ...((this._feedbackCache.get(c.personId) || {})[c.id] || {})
+    }));
+    const familyTabs = this.data.view === 'family' && visible.length > 1
+      ? visible.map(s => ({ id: s.person.id, name: s.person.name }))
+      : [];
+    const feature = featured(visible.map(s => s.person), family.anniversaries, visible.flatMap(s => s.events));
+    this.setData({
+      familyTabs,
+      filterPersonId: familyTabs.some(t => t.id === this.data.filterPersonId) ? this.data.filterPersonId : '',
+      featureTitle: feature.personId || feature.eventId ? feature.title : ''
+    });
+  },
+  async reload() {
+    const epoch = this._epoch = (this._epoch || 0) + 1;
+    this._feedbackCache = this._feedbackCache || new Map();
+    this._urlCache = this._urlCache || new Map();
+    try {
+      const session = account.snapshot(), context = account.active();
+      const family = session.families.find(f => f.id === context.familyId);
+      const people = family.people.filter(p => p.permission !== 'none' && (this.data.view === 'mine' ? p.isSelf : !p.isSelf));
+
+      // Step 1: 0ms local-first instant render from existing in-memory/local vaults
+      const localStates = people.map(p => {
+        try {
+          const s = account.forContext(account.personContext(p.id)).read();
+          return s && s.person ? s : null;
+        } catch (e) { return null; }
+      }).filter(Boolean);
+
+      this._limit = this._limit || 12;
+      if (localStates.length) {
+        this.applyStates(localStates, family);
+        this.setData({ loading: false, error: '' });
+        this.render();
+      } else {
+        this.setData({ cards: [], familyTabs: [], featureTitle: '', loading: true, error: '', hasMore: false });
+      }
+
+      // Step 2: Silent background cloud sync & feedback refresh
+      const errors = [];
+      const states = await Promise.all(people.map(async p => {
+        const repo = account.forContext(account.personContext(p.id));
+        try { await repo.sync(); }
+        catch (e) { errors.push(p.name + '：' + e.message); if (p.permission !== 'owner' || e.code === 'FORBIDDEN') return null; }
+        const state = repo.read();
+        if (!state.person) return null;
+        try {
+          const result = await cloud.call('museumFeedback', { personId: p.id });
+          this._feedbackCache.set(p.id, result.counts || {});
+        } catch (e) { errors.push(p.name + '：' + e.message); if (e.code === 'FORBIDDEN') return null; }
+        return state;
+      }));
+      if (epoch !== this._epoch) return;
+      this._images = this._images || new Map();
+      const visible = states.filter(Boolean);
+      this.applyStates(visible, family);
+      this.setData({ error: errors.join('\n'), loading: false });
+      this.render();
+    } catch (e) {
+      if (epoch === this._epoch) this.setData({ loading: false, error: e.message, cards: [], hasMore: false });
+    }
+  },
+  render() {
+    const epoch = this._epoch;
+    this._images = this._images || new Map();
+    this._urlCache = this._urlCache || new Map();
+    const filtered = this.data.filterPersonId
+      ? (this._allCards || []).filter(c => c.personId === this.data.filterPersonId)
+      : (this._allCards || []);
+    let prevGroup = '';
+    this._cards = filtered.map(c => {
+      const group = c.undated ? '年份待补充' : Math.floor(c.time.startYear / 10) * 10 + ' 年代';
+      const heading = group !== prevGroup ? group : '';
+      prevGroup = group;
+      return { ...c, heading };
+    }).map((c, idx, arr) => {
+      const urls = (c.photos || []).map(id => this._urlCache.get(id) || '');
+      const loaded = urls.map(Boolean);
+      return {
+        ...c,
+        urls,
+        loaded,
+        likeLabel: (c.likeNames || []).join('、'),
+        firstInGroup: !!c.heading || idx === 0,
+        lastInGroup: idx === arr.length - 1 || !!arr[idx + 1].heading
+      };
+    });
+    const cards = this._cards.slice(0, this._limit);
+    this.setData({ cards, hasMore: this._cards.length > cards.length });
+    cards.forEach((c, i) => c.photos.forEach((id, j) => {
+      if (this._urlCache.has(id)) return;
+      if (!this._images.has(id)) this._images.set(id, cloud.call('assetURL', { assetId: id }));
+      this._images.get(id).then(({ url }) => {
+        this._urlCache.set(id, url);
+        if (epoch === this._epoch && this.data.cards[i] && this.data.cards[i].key === c.key) {
+          this.setData({ ['cards[' + i + '].urls[' + j + ']']: url });
+        }
+      }).catch(() => { if (epoch === this._epoch) this._images.delete(id); });
+    }));
+  },
+  imageLoaded(e) {
+    const { index, photo } = e.currentTarget.dataset;
+    if (this.data.cards[index] && (!this.data.cards[index].loaded || !this.data.cards[index].loaded[photo])) {
+      this.setData({ ['cards[' + index + '].loaded[' + photo + ']']: true });
+    }
+  },
+  onReachBottom() { if (this.data.hasMore) { this._limit += 12; this.render(); } },
+  detail(e) {
+    const { person, id } = e.currentTarget.dataset;
+    openPage(this, { url: '/pages/event-detail/index?id=' + encodeURIComponent(id) + '&personId=' + encodeURIComponent(person) });
+  },
+  async like(e) {
+    const c = this.data.cards[e.currentTarget.dataset.index], epoch = this._epoch;
+    if (!c) return;
+    this._liking = this._liking || new Set();
+    if (this._liking.has(c.key)) return;
+    this._liking.add(c.key);
+    haptics.tap();
+
+    const source = (this._allCards || []).find(row => row.key === c.key);
+    const snapshot = source ? { liked: source.liked, likeCount: source.likeCount || 0, likeNames: (source.likeNames || []).slice() } : null;
+    const nextLiked = !c.liked;
+    const session = account.snapshot();
+    const myName = (session && session.user && session.user.nickname) || '我';
+
+    if (source) {
+      const names = (source.likeNames || []).filter(n => n !== myName);
+      if (nextLiked) names.push(myName);
+      Object.assign(source, {
+        liked: nextLiked,
+        likeCount: Math.max(0, (source.likeCount || 0) + (nextLiked ? 1 : -1)),
+        likeNames: names,
+        justLiked: nextLiked
+      });
+      const personFeedback = Object.assign({}, this._feedbackCache.get(c.personId) || {});
+      personFeedback[c.id] = Object.assign({}, personFeedback[c.id] || {}, {
+        liked: source.liked,
+        likeCount: source.likeCount,
+        likeNames: source.likeNames
+      });
+      this._feedbackCache.set(c.personId, personFeedback);
+      this.render();
+    }
+
+    try {
+      const result = await cloud.call('likeStory', { personId: c.personId, eventId: c.id, liked: nextLiked });
+      if (epoch === this._epoch && source) {
+        Object.assign(source, result, { justLiked: false });
+        const personFeedback = Object.assign({}, this._feedbackCache.get(c.personId) || {});
+        personFeedback[c.id] = Object.assign({}, personFeedback[c.id] || {}, result);
+        this._feedbackCache.set(c.personId, personFeedback);
+        this.render();
+      }
+    } catch (err) {
+      if (epoch === this._epoch) {
+        if (source && snapshot) {
+          Object.assign(source, snapshot, { justLiked: false });
+          this.render();
+        }
+        this.setData({ error: err.message });
+      }
+    } finally {
+      this._liking.delete(c.key);
+    }
+  },
+  begin() {
+    const pages = getCurrentPages();
+    if (pages.length > 1 && pages[pages.length - 2].route === 'pages/life/index') wx.navigateBack();
+    else openPage(this, { url: '/pages/life/index' });
+  }
 }));

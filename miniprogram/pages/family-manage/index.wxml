@@ -1,0 +1,30 @@
+<view class="page" style="{{readingStyle}}">
+<view class="heading">{{family.name || '家庭管理'}}</view><view wx:if="{{error}}" class="error">{{error}}<button bindtap="load">重试</button></view>
+<block wx:if="{{management}}">
+<view class="card section" wx:if="{{management.admin}}"><view class="subheading">家庭码</view>
+<view wx:if="{{management.code}}" class="code">{{management.code}}</view><view wx:if="{{management.code}}">{{expires}} 到期</view>
+<button bindtap="code" disabled="{{busy}}">{{management.code?'重置家庭码':'生成家庭码'}}</button>
+<button wx:if="{{management.code}}" bindtap="qr" disabled="{{busy}}">家庭二维码</button><image wx:if="{{qr}}" class="qr" src="{{qr}}" mode="aspectFit"/>
+<button wx:if="{{management.code}}" data-mode="close" bindtap="code" disabled="{{busy}}">关闭家庭码</button></view>
+<view wx:for="{{requests}}" wx:key="id" class="card section"><view class="subheading">{{item.name}} 申请加入</view><view>{{item.relation}}</view>
+<picker range="{{bindOptions}}" range-key="name" value="{{item.binding}}" data-index="{{index}}" data-key="binding" bindchange="requestPick"><view>绑定人物 · {{bindOptions[item.binding].name}}</view></picker>
+<block wx:if="{{!item.binding}}"><picker range="{{people}}" range-key="name" value="{{item.target}}" data-index="{{index}}" data-key="target" bindchange="requestPick"><view>关联家人 · {{people[item.target].name}}</view></picker>
+<picker range="{{labels}}" value="{{item.label}}" data-index="{{index}}" data-key="label" bindchange="requestPick"><view>是这位家人的{{labels[item.label]}}</view></picker></block>
+<button class="primary" data-index="{{index}}" data-mode="approve" bindtap="review" disabled="{{busy}}">通过</button><button data-index="{{index}}" data-mode="reject" bindtap="review" disabled="{{busy}}">拒绝</button></view>
+<view class="card section"><view class="subheading">管理员交接</view>
+<block wx:if="{{management.handover}}"><view>{{management.handover.mode==='offer'?'等待对方接受':'成员正在申请接任'}}</view>
+<button wx:if="{{management.handover.mode==='offer' && management.handover.to===userId}}" data-mode="accept" bindtap="admin">接受移交</button>
+<button wx:if="{{management.handover.mode==='succeed' || management.admin || management.handover.to===userId}}" data-mode="cancel" bindtap="admin">{{management.handover.mode==='succeed'?'提出异议':'取消交接'}}</button></block>
+<block wx:elif="{{management.admin && users.length}}"><picker range="{{users}}" range-key="name" value="{{transferIndex}}" data-key="transferIndex" bindchange="pick"><view>接任人 · {{users[transferIndex].name}}</view></picker><button bindtap="admin" data-mode="offer" disabled="{{busy}}">移交管理员</button></block>
+<button wx:elif="{{!management.admin && ownerPerson}}" bindtap="admin" data-mode="succeed" disabled="{{busy}}">申请接任</button><view wx:else>暂无待处理交接</view></view>
+<view class="card section" wx:if="{{management.admin || merge}}"><view class="subheading">合并家庭</view>
+<form wx:if="{{!merge || merge.status==='reverted' || merge.status==='declined' || (merge.status==='done' && !merge.canUndo)}}" bindsubmit="start"><input wx:if="{{!invite}}" name="code" type="number" maxlength="6" placeholder="对方的六位家庭码"/><button form-type="submit" disabled="{{busy}}">发起合并申请</button></form>
+<block wx:if="{{merge}}"><view>{{merge.aName}} 与 {{merge.bName}} · {{merge.label}}</view>
+<form wx:if="{{merge.status==='pending' && userId===merge.adminB}}" bindsubmit="response"><input name="name" value="{{merge.aName}}" maxlength="40" placeholder="合并后的家庭名"/>
+<picker range="{{adminOptions}}" value="{{adminIndex}}" data-key="adminIndex" bindchange="pick"><view>合并后管理员 · {{adminOptions[adminIndex]}}</view></picker>
+<button form-type="submit" data-mode="approve" disabled="{{busy}}">同意合并</button></form><button wx:if="{{merge.status==='pending'|| merge.status==='pairing'}}" bindtap="decline" disabled="{{busy}}">取消合并</button>
+<block wx:if="{{merge.status==='pairing' && userId===merge.adminA}}"><view>合并后的家庭 · {{merge.name}}</view><view>管理员 · {{merge.adminId===merge.adminA?'发起方':'接受方'}}</view>
+<picker wx:for="{{matches}}" wx:key="id" range="{{matchOptions}}" range-key="name" value="{{item.choice}}" data-index="{{index}}" bindchange="match"><view>{{item.name}} · {{matchOptions[item.choice].name}}</view></picker>
+<button class="primary" bindtap="confirm" disabled="{{busy}}">确认配对并合并</button></block>
+<button wx:if="{{merge.status==='approved'||merge.status==='migrating'||merge.status==='reverting'}}" bindtap="resume" disabled="{{busy}}">继续处理</button><button wx:if="{{merge.canUndo}}" bindtap="undo" disabled="{{busy}}">撤销合并</button></block></view>
+</block></view>

@@ -1,0 +1,13 @@
+{
+  "private": true,
+  "scripts": {
+    "test": "node --test",
+    "lint": "eslint miniprogram cloudfunctions/lifeMuseum scripts tests",
+    "check": "node scripts/check.js",
+    "format": "prettier --write miniprogram/**/*.js cloudfunctions/lifeMuseum/*.js scripts/*.js tests/*.js"
+  },
+  "devDependencies": {
+    "eslint": "9.39.1",
+    "prettier": "3.6.2"
+  }
+}

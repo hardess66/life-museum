@@ -1,26 +1,102 @@
 const { openPage } = require('../../utils/navigation');
 const { readablePage } = require('../../services/reading');
-const { getRepository } = require('../../services/repository');
+const account = require('../../services/account');
+const cloud = require('../../services/cloudClient');
 const { createPlayer } = require('../../services/audio');
 const { eventView } = require('../../utils/events');
-const { guard, notify, modal } = require('../../utils/page');
+const { storyRecordIds, storyPhotoIds, storyRevision } = require('../../services/storyLinks');
+const { voiceSources } = require('../../services/guidance');
+
 Page(readablePage({
-  data: { person: null, event: null, editValue: null, record: null, batch: null, editing: false, playing: false, loadingAudio: false, error: '' },
-  onLoad(q) { this._id = q.id; },
-  onShow() { this._active = true; this.reload(); this._player = createPlayer(playing => { if (this._active) this.setData({ playing }); }, e => { if (this._active) this.setData({ error: e.message }); }); },
-  reload() { try { const s = guard(); if (!s) return; const e = s.events.find(x => x.id === this._id); if (!e) throw new Error('节点不存在'); this.setData({ person: s.person, event: eventView(e), record: s.records.find(r => r.id === e.recordId), batch: s.batches.find(b => b.id === e.batchId), editing: false, error: '' }); } catch (e) { this.setData({ error: e.message }); } },
-  edit() { this.setData({ editing: true, editValue: JSON.parse(JSON.stringify(this.data.event)) }); },
-  toggleSources() { this.setData({ showSources: !this.data.showSources }); },
-  change(e) { this.setData({ editValue: e.detail.value }); },
-  save() { try { getRepository().updateEvent(this._id, this.data.editValue); this.reload(); wx.showToast({ title: '节点已更新' }); } catch (e) { this.setData({ error: e.message }); } },
-  cancel() { this.setData({ editing: false, error: '' }); },
-  async withdraw() {
-    const result = await modal({ title: '撤回待整理', content: '此节点将从人生时间线和博物馆撤回。原始记录、来源依据与原声继续保留，可在记录详情中找到待整理候选。', confirmText: '确认撤回' });
-    if (!result.confirm) return;
-    try { getRepository().withdrawEvent(this._id); this.reload(); wx.showToast({ title: '已撤回待整理' }); } catch (e) { notify(e); }
+  data: { event: null, editing: false, isOwner: false, error: '', saveState: '' },
+  onLoad(q) {
+    this._id = q.id;
+    this._personId = q.personId;
+    this._token = q.token;
+    wx.hideShareMenu();
   },
-  source() { openPage(this, { url: '/pages/record-detail/index?id=' + this.data.event.recordId }); },
-  async play() { if (this.data.loadingAudio) return; if (this.data.playing) { this._player.stop(); return; } const epoch = this._playEpoch || 0; this.setData({ loadingAudio: true, error: '' }); try { await this._player.play(this.data.record.audioPath); } catch (e) { if (this._active && epoch === (this._playEpoch || 0)) this.setData({ error: e.message }); } finally { if (this._active && epoch === (this._playEpoch || 0)) this.setData({ loadingAudio: false }); } },
-  cleanup() { this._active = false; this._playEpoch = (this._playEpoch || 0) + 1; if (this._player) { this._player.destroy(); this._player = null; } this.setData({ playing: false, loadingAudio: false }); },
-  onHide() { this.cleanup(); }, onUnload() { this.cleanup(); }
+  async onShow() {
+    this._live = true;
+    const epoch = this._epoch = (this._epoch || 0) + 1;
+    wx.hideShareMenu();
+    try {
+      if (this._token) {
+        this.setData({ event: null, shared: true });
+        const { shared } = await cloud.call('resolveShare', { token: this._token });
+        if (!shared) throw new Error('分享已变化，请重新打开');
+        if (epoch === this._epoch) this.setData({ event: eventView(shared), error: '' });
+        return;
+      }
+      this._personId = this._personId || account.active().personId;
+      const context = account.personContext(this._personId);
+      this._repo = account.forContext(context);
+      if (context.permission !== 'owner' || !this._repo.read().events.some(e => e.id === this._id)) await this._repo.sync();
+      if (epoch !== this._epoch) return;
+      if (!this.data.editing) this.reload();
+      else this.assertEdit();
+      this._player = createPlayer(playing => { if (this._live) this.setData({ playing }); },
+        err => { if (this._live) this.setData({ error: err.message }); });
+    } catch (e) { if (epoch === this._epoch) this.setData({ event: null, isOwner: false, error: e.message }); }
+  },
+  reload() {
+    const state = this._repo.read(), event = state.events.find(e => e.id === this._id);
+    if (!event) throw new Error('故事不存在或已撤回');
+    const ids = storyRecordIds(event);
+    const voiceIds = new Set(ids);
+    state.records.filter(r => ids.includes(r.id) && r.guidance).forEach(r =>
+      r.guidance.messages.forEach(m => voiceSources(m).forEach(id => voiceIds.add(id))));
+    this.setData({ person: state.person, event: eventView(event), peopleLabel: event.people.filter(Boolean).join('、'),
+      isOwner: account.canManageStory(account.personContext(state.person.id)) && event.status === 'confirmed',
+      photos: storyPhotoIds(state, event), records: ids,
+      voices: state.records.filter(r => voiceIds.has(r.id) && r.audioPath).map(r => ({ id: r.id, path: r.audioPath })), error: '' });
+  },
+  assertEdit() {
+    const context = account.personContext(this._personId);
+    const current = this._repo.read().events.find(e => e.id === this._id);
+    if (this._repo !== account.forContext(context) || !account.canManageStory(context)) throw new Error('只有故事本人可以修改');
+    if (!current || current.status !== 'confirmed' || storyRevision(current) !== storyRevision(this.data.event)) throw new Error('故事已变化，请重新核对');
+  },
+  edit() {
+    try { this.assertEdit(); this.setData({ editing: true, editValue: this.data.event, saveState: '' }); }
+    catch (e) { this.setData({ error: e.message }); }
+  },
+  change(e) {
+    this.setData({ editValue: e.detail.value, saveState: '尚未保存' });
+  },
+  save() {
+    try {
+      this.assertEdit();
+      const { title, summary, time, location, people, type } = this.data.editValue;
+      this._repo.updateEvent(this._id, { title, summary, time, location, people: people.filter(Boolean), type }, storyRevision(this.data.event));
+      this.cancel();
+      this.setData({ saveState: this._repo.status().label });
+      this._repo.sync().then(() => { if (this._live) this.setData({ saveState: this._repo.status().label }); })
+        .catch(e => { if (this._live) this.setData({ saveState: e.message }); });
+    } catch (e) { this.setData({ error: e.message }); }
+  },
+  cancel() {
+    this.setData({ editing: false, saveState: '' });
+    this.reload();
+  },
+  photosChanged() {
+    const current = this._repo.read().events.find(e => e.id === this._id);
+    if (current) this.setData({ photos: storyPhotoIds(this._repo.read(), current) });
+  },
+  choosePhoto() { if (this.data.isOwner) this.selectComponent('#photos').choose(); },
+  share() {
+    if (this.data.isOwner) openPage(this, { url: '/pages/share-permission/index?personId=' + encodeURIComponent(this._personId) + '&eventId=' + encodeURIComponent(this._id) });
+  },
+  preview(e) { wx.previewImage({ current: e.currentTarget.dataset.url, urls: this.data.event.photos }); },
+  async play(e) {
+    if (this.data.playing) { this._player.stop(); return; }
+    try { await this._player.play(this.data.voices[e.currentTarget.dataset.index].path, this._personId); }
+    catch (err) { if (this._live) this.setData({ error: err.message }); }
+  },
+  cleanup() {
+    this._live = false; this._epoch++;
+    if (this._player) { this._player.destroy(); this._player = null; }
+    this.setData({ playing: false });
+  },
+  onHide() { this.cleanup(); },
+  onUnload() { this.cleanup(); }
 }));

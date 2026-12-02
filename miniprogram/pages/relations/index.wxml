@@ -1,35 +1,50 @@
-<view class="page tab-page relations-page" style="{{readingStyle}}">
-  <view class="topline"><picker range="{{families}}" range-key="name" bindchange="familyChange"><view class="eyebrow">{{familyName}} ▾</view></picker><text class="text-link" bindtap="family">管理人物 ›</text></view>
-  <view class="heading">人物关系网</view>
-  <view class="muted">点击人物，看看与谁相连</view>
-  <view wx:if="{{error}}" class="error">{{error}}</view>
-  <view class="graph-toolbar"><text>{{selectedId ? selectedName + '的直接关系' : '全部人物'}} · {{nodes.length}} 人</text><button class="small-button" bindtap="all" wx:if="{{selectedId}}">查看全部</button></view>
-  <scroll-view class="graph-window" scroll-x scroll-y scroll-left="{{scrollOffset}}" scroll-top="{{scrollOffset}}" enhanced show-scrollbar="{{false}}">
-    <view style="width:{{size * scale}}px;height:{{size * scale}}px;position:relative;">
-      <view class="graph-stage" style="width:{{size}}px;height:{{size}}px;transform:scale({{scale}})">
-        <view wx:for="{{edges}}" wx:key="id" class="graph-edge" style="left:{{item.x}}px;top:{{item.y}}px;width:{{item.length}}px;transform:rotate({{item.angle}}deg)"></view>
-        <view wx:for="{{edges}}" wx:key="id" class="edge-label" style="left:{{item.labelX}}px;top:{{item.labelY}}px">{{item.label}}</view>
-        <button wx:for="{{nodes}}" wx:key="id" class="graph-node {{item.selected ? 'selected' : ''}}" style="left:{{item.x}}px;top:{{item.y}}px" data-id="{{item.id}}" bindtap="select" aria-label="查看{{item.name}}的关系"><view class="node-avatar">{{item.initial}}</view><view class="node-name">{{item.name}}</view></button>
+<view class="page" style="{{readingStyle}}">
+  <view class="toolbar"><picker range="{{families}}" range-key="name" bindchange="familyChange"><view class="family-picker">{{familyName}}</view></picker><button bindtap="toggleView">{{view === 'tree' ? '列表视图' : '族谱视图'}}</button></view>
+  <view class="heading">家族族谱</view>
+  <view wx:if="{{error && !selectedId}}" class="error">{{error}}<button bindtap="onShow">重试</button></view>
+  <view wx:if="{{view === 'tree' && groups.length}}" class="tree-frame" style="height:{{height}}px">
+    <canvas wx:if="{{useCanvas}}" type="2d" id="tree-canvas" class="tree-canvas"></canvas>
+    <scroll-view id="tree-scroll" class="tree-scroll" scroll-x scroll-y scroll-left="{{scrollX}}" scroll-top="{{scrollY}}" bindscroll="scrolled" bindtap="canvasTap">
+      <view class="stage" style="width:{{width}}px;height:{{height}}px">
+        <block wx:if="{{!useCanvas}}">
+          <view wx:for="{{lines}}" wx:key="id" class="branch" style="left:{{item.left}}px;top:{{item.top}}px;width:{{item.width}}px;height:{{item.height}}px"></view>
+          <view wx:for="{{labels}}" wx:key="id" class="relation-label" style="left:{{item.x}}px;top:{{item.y}}px">{{item.text}}</view>
+          <button wx:for="{{nodes}}" wx:key="id" class="node {{item.deceased ? 'deceased' : ''}}" style="left:{{item.x}}px;top:{{item.y}}px" data-id="{{item.id}}" catchtap="select">
+            <image wx:if="{{item.avatar}}" class="avatar" src="{{item.avatar}}" mode="aspectFill"/><view wx:else class="avatar">{{item.initial}}</view>
+            <view class="name">{{item.name}}</view><text wx:if="{{item.kin && !item.isSelf}}" class="kin">{{item.kin}}</text><text wx:if="{{item.isSelf}}" class="pill">本人</text><text wx:if="{{item.deceased}}" class="pill">故</text>
+          </button>
+        </block>
       </view>
+    </scroll-view>
+  </view>
+  <block wx:elif="{{view === 'list'}}"><view wx:for="{{groups}}" wx:key="level" class="card"><view class="subheading">第 {{item.level + 1}} 代</view><button wx:for="{{item.people}}" wx:for-item="p" wx:key="id" class="list-entry" data-id="{{p.id}}" bindtap="select">{{p.name}}<text wx:if="{{p.isSelf}}" class="pill">本人</text><text wx:if="{{p.deceased}}" class="pill">故</text></button></view></block>
+  <view wx:if="{{unlinked.length}}" class="card"><view class="subheading">待关联家人</view><button wx:for="{{unlinked}}" wx:key="id" class="list-entry" data-id="{{item.id}}" bindtap="select">{{item.name}}<text wx:if="{{item.isSelf}}" class="pill">本人</text></button></view>
+  <view wx:if="{{!personCount}}" class="empty">还没有家人</view>
+  <view wx:if="{{personCount}}" class="note"><text wx:if="{{groups.length}}">{{groups.length}} 代人 · </text>{{personCount}} 口人 · {{storyCount}} 篇可看故事</view>
+  <button wx:if="{{canEdit}}" class="primary" bindtap="add">添加家人</button>
+  <view wx:if="{{other.length}}" class="section"><view class="subheading">其他亲属</view><view wx:for="{{other}}" wx:key="id" class="list-row">{{item.description}}<button wx:if="{{canEdit}}" data-other="{{item.id}}" bindtap="edit">连接到族谱</button></view></view>
+  <view wx:if="{{selectedId}}" class="mask" bindtap="close"></view>
+  <scroll-view wx:if="{{selectedId}}" class="sheet" scroll-y>
+    <view class="toolbar"><view class="subheading">{{selected.name}}</view><button bindtap="close">关闭</button></view>
+    <view wx:if="{{selected.kin}}" class="note">{{selected.kin === '本人' ? '本人' : '是您的' + selected.kin}}</view>
+    <view wx:if="{{error}}" class="error">{{error}}</view>
+    <view wx:if="{{editing}}" class="card">
+      <text>{{selected.name}} 是</text>
+      <picker range="{{targets}}" range-key="name" value="{{targetIndex}}" data-field="targetIndex" bindchange="choose"><view class="picker">{{targets[targetIndex].name}}</view></picker>
+      <text>的</text>
+      <picker range="{{options}}" value="{{relationIndex}}" data-field="relationIndex" bindchange="choose"><view class="picker">{{options[relationIndex]}}</view></picker>
+      <picker wx:if="{{relationIndex !== 2 && relationIndex !== 5}}" range="{{kinds}}" value="{{kindIndex}}" data-field="kindIndex" bindchange="choose"><view class="picker">{{kinds[kindIndex]}}</view></picker>
+      <button class="primary" bindtap="save" loading="{{busy}}" disabled="{{busy}}">保存关系</button>
+    </view>
+    <view wx:else class="stack">
+      <button wx:if="{{!selected.placeholder && selected.permission !== 'none'}}" data-page="museum" bindtap="openSelected">看{{selected.name}}的故事</button>
+      <button wx:if="{{selected.canInvite}}" bindtap="invite">邀请本人加入</button>
+      <button wx:if="{{selected.permission === 'owner'}}" data-page="profile" bindtap="openSelected">编辑资料</button>
+      <button wx:if="{{selected.isSelf && selected.permission !== 'owner'}}" bindtap="renameSelf">修改称呼</button>
+      <button wx:if="{{selected.permission === 'owner'}}" bindtap="invite">管理记忆权限</button>
+      <button wx:if="{{canEdit && (!selected.placeholder || hasServerTree)}}" bindtap="add">{{selected.placeholder ? '补全家人资料' : '添加家人'}}</button>
+      <button wx:if="{{canEdit && !selected.placeholder && personCount > 1}}" bindtap="edit">连接已有家人</button>
+      <view wx:for="{{nearby}}" wx:key="id" class="list-row toolbar"><text>{{item.role}} · {{item.name}} {{item.kind}}</text><button wx:if="{{canEdit && hasServerTree}}" data-id="{{item.id}}" bindtap="remove" disabled="{{busy}}">移除关系</button></view>
     </view>
   </scroll-view>
-  <view class="graph-tools"><text class="muted">{{loading ? '正在同步…' : '滑动查看关系网'}}</text><view class="zoom"><button data-step="-0.2" bindtap="zoom" aria-label="缩小">−</button><button data-step="0.2" bindtap="zoom" aria-label="放大">＋</button></view></view>
-  <view class="actions" wx:if="{{canEdit}}"><button class="primary" bindtap="edit" disabled="{{people.length < 2 || busy}}">添加关系</button><button bindtap="addPerson">添加人物</button></view>
-  <view wx:if="{{people.length < 2}}" class="empty-hint">添加一位家人，就可以连接彼此的关系。</view>
-  <view wx:elif="{{!edges.length && !selectedId}}" class="empty-hint">还没有关系连线，点“添加关系”开始。</view>
-  <view wx:if="{{selectedId}}" class="detail">
-    <view class="detail-title"><view class="section-title">{{selectedName}}</view><text class="text-link" bindtap="stories">查看故事 ›</text></view>
-    <view class="muted">{{nearby.length}} 位直接相连的人</view>
-    <view wx:for="{{nearby}}" wx:key="id" class="relation-row"><view class="relation-person" data-id="{{item.personId}}" bindtap="select"><view class="item-title">{{item.name}} ›</view><view class="muted">{{item.description}}</view></view><view wx:if="{{canEdit}}" class="row-actions"><text data-id="{{item.id}}" bindtap="edit">编辑</text><text class="danger" data-id="{{item.id}}" bindtap="remove">删除</text></view></view>
-    <view wx:if="{{!nearby.length}}" class="empty-hint">还没有为这个人物添加关系。</view>
-  </view>
-  <view wx:if="{{editing}}" class="relation-form" id="relation-form">
-    <view class="section-title">连接两个人</view>
-    <view class="muted">按“人物 A 是人物 B 的某某”填写。同一对人物再次保存会更新关系。</view>
-    <picker disabled="{{editingExisting || busy}}" range="{{people}}" range-key="name" value="{{sourceIndex}}" data-field="sourceIndex" bindchange="choosePerson"><view class="picker-field">人物 A：{{people[sourceIndex].name}} ▾</view></picker>
-    <view class="connector">是</view>
-    <picker disabled="{{editingExisting || busy}}" range="{{people}}" range-key="name" value="{{targetIndex}}" data-field="targetIndex" bindchange="choosePerson"><view class="picker-field">人物 B：{{people[targetIndex].name}} ▾</view></picker>
-    <input class="relation-input" value="{{label}}" maxlength="20" placeholder="的什么人？例如：父亲、朋友" bindinput="input" />
-    <view class="actions"><button bindtap="cancel" disabled="{{busy}}">取消</button><button class="primary" bindtap="save" loading="{{busy}}" disabled="{{busy}}">保存关系</button></view>
-  </view>
 </view>

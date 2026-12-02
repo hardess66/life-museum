@@ -1,21 +1,16 @@
 <view class="page" style="{{readingStyle}}">
-  <view class="eyebrow">微信身份已验证 · 完成注册</view>
-  <view class="heading">为第一段记忆，建个家</view>
-  <view class="muted">填写账号昵称和故事主人的称呼，就可以开始记录。</view>
+  <view class="heading">{{creating ? '创建家庭' : '家里有人已经建好了吗？'}}</view>
   <view wx:if="{{error}}" class="error">{{error}}</view>
-<form class="onboarding section" bindsubmit="register">
-    <view class="setup-step"><view class="step-number">01</view><view class="subheading">完善你的账号</view></view>
-    <view class="field-label">你的昵称</view>
-    <input name="nickname" type="nickname" value="{{nickname}}" data-field="nickname" bindinput="onboardingInput" bindblur="onboardingInput" maxlength="32" placeholder="填写或选择微信昵称" />
-    <view class="muted small">昵称用于显示账号称呼。微信身份已确认，无需手机号。</view>
-    <view class="setup-step section"><view class="step-number">02</view><view class="subheading">建立第一份记忆</view></view>
-    <view class="field-label">家族记忆册名称</view>
-    <input name="familyName" value="{{familyName}}" data-field="familyName" bindinput="onboardingInput" maxlength="40" placeholder="例如：我们这一家" />
-    <view class="field-label">先为谁记录？</view>
-    <input name="personName" value="{{personName}}" data-field="personName" bindinput="onboardingInput" maxlength="30" placeholder="例如：我自己、妈妈、外公" />
-    <view class="field-label">出生年份 <text class="muted small">选填</text></view>
-    <input name="birthYear" type="number" value="{{birthYear}}" data-field="birthYear" bindinput="onboardingInput" maxlength="4" placeholder="暂时不填也可以" />
-    <button class="primary section" form-type="submit" loading="{{onboardingBusy}}" disabled="{{onboardingBusy}}">{{onboardingBusy ? '正在保存档案…' : '完成注册，开始记录'}}</button>
-    <view class="muted small setup-note">家人无需单独注册，之后可继续添加。你填写的档案仅对有权限的账号可见。</view>
+  <block wx:if="{{!creating}}">
+    <button class="primary section" bindtap="join">有，加入已有家庭</button>
+    <button class="secondary section" bindtap="create">还没有，创建家庭</button>
+  </block>
+  <form wx:else bindsubmit="register" class="onboarding section">
+    <view class="field-label">我的姓名</view><input name="personName" maxlength="30"/>
+    <view class="field-label">性别</view><picker range="{{genders}}" value="{{genderIndex}}" bindchange="gender"><view class="picker">{{genders[genderIndex]}}</view></picker>
+    <view class="field-label">出生日期</view><input name="birthDate" maxlength="10" placeholder="年份或年-月-日（选填）"/>
+    <view class="field-label">家庭名称</view><input name="familyName" value="我们这一家" maxlength="40"/>
+    <button class="primary section" form-type="submit" loading="{{busy}}" disabled="{{busy}}">创建</button>
+    <button class="section" bindtap="back" disabled="{{busy}}">返回</button>
   </form>
-<button class="section" bindtap="logout">返回登录</button></view>
+</view>

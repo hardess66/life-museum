@@ -1,0 +1,1 @@
+.card picker,.card input{box-sizing:border-box;min-height:44px;padding:12px;background:var(--wash);margin:8px 0;border-radius:var(--radius)}.card button{min-height:44px;margin-top:8px}.code{letter-spacing:0.15em;font-size:var(--hero-size)}.qr{width:240px;height:240px;max-width:100%}

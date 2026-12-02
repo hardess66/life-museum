@@ -1,3 +1,4 @@
+const { normalizeRelativeEvents } = require('../relativeTime');
 const OpenAI = require('openai');
 const { LengthFinishReasonError, ContentFilterFinishReasonError } = require('openai/core/error');
 const { zodResponseFormat } = require('openai/helpers/zod');
@@ -5,29 +6,49 @@ const { Envelope, validateOutput } = require('../schema');
 const { AppError } = require('../errors');
 const prompt = require('../prompt');
 const { GuideInput, GuideReply, GUIDE_PROMPT, validateGuideReply } = require('../guide');
+const { RevisionReply, REVISION_PROMPT } = require('../revise');
 const AUDIO_MIME = { '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.webm': 'audio/webm' };
 const MAX_ENCODED_AUDIO_BYTES = 10 * 1024 * 1024;
 
 // 百炼 OpenAI 兼容协议；SDK 只向这里配置的百炼地址发请求。
 function createAdapter(env = process.env) {
   const key = (env.AI_API_KEY || '').trim();
-  const textModel = (env.AI_TEXT_MODEL || '').trim() || 'qwen3.7-flash';
-  const asrModel = (env.AI_ASR_MODEL || '').trim() || 'qwen3-asr-flash';
+  const textModel = (env.AI_TEXT_MODEL || '').trim() || 'deepseek-v4.1-flash-1017';
+  const asrModel = (env.AI_ASR_MODEL || '').trim() || 'qwen-audio-3.1-asr-flash';
   const baseURL = (env.AI_BASE_URL || '').trim() || 'https://dashscope.aliyuncs.com/compatible-mode/v1';
-  const timeout = Number(env.AI_TIMEOUT_MS || 90000);
-  const client = key ? new OpenAI({ apiKey: key, baseURL, timeout: Number.isFinite(timeout) && timeout > 0 ? timeout : 90000, maxRetries: 0 }) : null;
+  const rawTimeout = Number(env.AI_TIMEOUT_MS);
+  const timeout = rawTimeout > 0 ? rawTimeout : 90000;
+  const client = key ? new OpenAI({ apiKey: key, baseURL, timeout, maxRetries: 0 }) : null;
   function needClient() { if (!client) throw new AppError('AI_NOT_CONFIGURED', '尚未配置 AI 服务，请在后端设置百炼 AI_API_KEY', 503); }
+  async function structured(schema, name, request) {
+    if (!textModel.startsWith('deepseek-')) return client.chat.completions.parse({ ...request, response_format: zodResponseFormat(schema, name) });
+    const format = zodResponseFormat(schema, name);
+    const messages = [...request.messages, { role: 'system', content: '只返回符合以下 JSON Schema 的 JSON 对象，所有必填字段必须提供：' + JSON.stringify(format.json_schema.schema) }];
+    const result = await client.chat.completions.create({ ...request, messages, response_format: { type: 'json_object' } });
+    const choice = result.choices && result.choices[0];
+    if (choice && choice.finish_reason === 'stop' && choice.message && !choice.message.refusal) choice.message.parsed = schema.parse(JSON.parse(choice.message.content));
+    return result;
+  }
   return {
     configured: !!client,
     capabilities: { transcribe: !!client, extract: !!client },
+    async revise(input) {
+      needClient();
+      try {
+        const result = await structured(RevisionReply, 'story_revision', { model: textModel, messages: [{ role: 'system', content: REVISION_PROMPT }, { role: 'user', content: JSON.stringify(input) }], enable_thinking: false, stream: false, max_completion_tokens: 5000 });
+        const choice = result.choices && result.choices[0];
+        if (!choice || choice.finish_reason !== 'stop' || !choice.message || choice.message.refusal || !choice.message.parsed) throw new Error('incomplete');
+        return choice.message.parsed;
+      } catch (e) { if (e.status || e.code) throw e; throw new AppError('INVALID_AI_OUTPUT', '这次修改建议不完整，原稿保持不变，请重试', 502); }
+    },
     async guide(input) {
       needClient();
       const data = GuideInput.parse(input);
       let result;
       try {
-        result = await client.chat.completions.parse({ model: textModel,
+        result = await structured(GuideReply, 'memory_question', { model: textModel,
           messages: [{ role: 'system', content: GUIDE_PROMPT }, { role: 'user', content: JSON.stringify(data) }],
-          response_format: zodResponseFormat(GuideReply, 'memory_question'), enable_thinking: false, stream: false, max_completion_tokens: 400 });
+          enable_thinking: false, stream: false, max_completion_tokens: 400 });
       } catch (e) {
         if (e instanceof LengthFinishReasonError || e instanceof ContentFilterFinishReasonError || ['SyntaxError', 'ZodError'].includes(e.name)) throw new AppError('INVALID_AI_OUTPUT', '这次追问不完整，可以继续使用基础引导', 502);
         throw e;
@@ -43,15 +64,31 @@ function createAdapter(env = process.env) {
       // 仅在服务端内存中转成 data URI，不上传至素材库，不写入小程序 Storage。
       const data = 'data:' + mime + ';base64,' + file.buffer.toString('base64');
       if (Buffer.byteLength(data) > MAX_ENCODED_AUDIO_BYTES) throw new AppError('FILE_TOO_LARGE', '音频编码后不能超过 10 MB，请使用约 7.5 MB 以内的短录音', 413);
-      const result = await client.chat.completions.create({
-        model: asrModel,
-        messages: [{ role: 'user', content: [{ type: 'input_audio', input_audio: { data } }] }],
-        stream: false,
-        asr_options: { enable_itn: false }
-      });
-      const choice = result.choices && result.choices[0];
-      if (!choice || choice.finish_reason !== 'stop' || !choice.message || choice.message.refusal) throw new AppError('AI_INCOMPLETE', 'AI 未返回完整转写结果，请回听原声后重试', 502);
-      const text = choice.message.content;
+      let text;
+      if (asrModel === 'qwen-audio-3.1-asr-flash') {
+        // 此模型使用官方 DashScope 语音接口，不支持 OpenAI 兼容接口。
+        const response = await fetch('https://dashscope.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation', {
+          method: 'POST', headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ model: asrModel,
+            input: { messages: [{ role: 'user', content: [{ type: 'input_audio', input_audio: { data } }] }] },
+            parameters: { format: require('node:path').extname(file.originalname).slice(1).toLowerCase(), sample_rate: '16000' }
+          }),
+          signal: AbortSignal.timeout(timeout)
+        });
+        if (!response.ok) { const error = new Error('ASR request failed'); error.status = response.status; throw error; }
+        const result = await response.json();
+        if (result.code) throw new AppError('AI_PROVIDER_ERROR', '语音转写暂不可用，请稍后重试', 502);
+        text = result.output && result.output.text;
+      } else {
+        const result = await client.chat.completions.create({
+          model: asrModel,
+          messages: [{ role: 'user', content: [{ type: 'input_audio', input_audio: { data } }] }],
+          stream: false, asr_options: { enable_itn: false }
+        });
+        const choice = result.choices && result.choices[0];
+        if (!choice || choice.finish_reason !== 'stop' || !choice.message || choice.message.refusal) throw new AppError('AI_INCOMPLETE', 'AI 未返回完整转写结果，请回听原声后重试', 502);
+        text = choice.message.content;
+      }
       if (typeof text !== 'string' || !text.trim()) throw new AppError('EMPTY_TRANSCRIPT', '没有识别到有效语音，请回听后重试', 422);
       if (text.length > 10000) throw new AppError('TEXT_TOO_LONG', '转写超过 10000 字，请使用较短录音', 422);
       return text;
@@ -60,10 +97,9 @@ function createAdapter(env = process.env) {
       needClient();
       let result;
       try {
-        result = await client.chat.completions.parse({
+        result = await structured(Envelope, 'life_events', {
           model: textModel,
           messages: [{ role: 'system', content: prompt }, { role: 'user', content: JSON.stringify(input) }],
-          response_format: zodResponseFormat(Envelope, 'life_events'),
           enable_thinking: false,
           stream: false,
           max_completion_tokens: 12000
@@ -74,7 +110,8 @@ function createAdapter(env = process.env) {
       }
       const choice = result.choices && result.choices[0];
       if (!choice || choice.finish_reason !== 'stop' || !choice.message || choice.message.refusal || !choice.message.parsed) throw new AppError('AI_INCOMPLETE', 'AI 未返回完整整理结果，可能被拒绝或截断，请重试', 502);
-      return validateOutput(choice.message.parsed, input.text).events;
+      const events = validateOutput(choice.message.parsed, input.text).events;
+      return validateOutput({ events: normalizeRelativeEvents(events, input.timeContext) }, input.text).events;
     }
   };
 }

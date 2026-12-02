@@ -7,7 +7,7 @@ function createPlayer(onState, onError) {
   const state = playing => { if (!disposed) onState(playing); };
   player.onPlay(() => state(true)); player.onStop(() => state(false)); player.onPause(() => state(false)); player.onEnded(() => state(false));
   player.onError(() => { if (!disposed) { onState(false); onError(new Error('原声播放失败，请确认文件仍在本机并重试')); } });
-  return { async play(path) { if (disposed) return; const playable = await require('./media').resolve(path); await exists(playable); if (disposed) return; player.src = playable; player.play(); }, stop() { if (!disposed) player.stop(); }, destroy() { if (disposed) return; disposed = true; player.stop(); player.destroy(); } };
+  return { async play(path, personId) { if (disposed) return; const playable = await require('./media').resolve(path, personId); if (!playable.startsWith('https://')) await exists(playable); if (disposed) return; player.src = playable; player.play(); }, stop() { if (!disposed) player.stop(); }, destroy() { if (disposed) return; disposed = true; player.stop(); player.destroy(); } };
 }
 // RecorderManager 官方接口没有 offStart/offStop。进程内仅注册一次，页面通过订阅/退订解除引用。
 // 停止后的持久化由服务接管，即使页面已卸载也能完成，避免回调写入已销毁页面。
@@ -42,10 +42,14 @@ function createRecorderService(platform, repository) {
     clearTicker(); const current = job; job = null; if (!current) return;
     emit(current.id, { recording: false, starting: false });
     if (current.cancelled) {
-      if (result.tempFilePath) { try { const fs = platform.getFileSystemManager(); if (fs.unlink) fs.unlink({ filePath: result.tempFilePath, fail() {} }); } catch (e) {} }
+      if (result.tempFilePath) platform.getFileSystemManager().unlink({ filePath: result.tempFilePath, fail() {} });
       emit(current.id, { cancelled: true, audioError: '' }); return;
     }
     if (!result.tempFilePath || !result.fileSize || !result.duration || result.duration < 500) { emit(current.id, { audioError: '录音为空或太短，请至少讲一句完整的话' }); return; }
+    if (current.transient) {
+      emit(current.id, { tempFilePath: result.tempFilePath, duration: result.duration });
+      return;
+    }
     pending.set(current.id, { tempFilePath: result.tempFilePath, duration: result.duration, notice: current.notice, interrupted: current.interrupted, parentId: current.parentId, repository: current.repository }); persist(current.id);
   });
   manager.onError(error => { clearTicker(); const current = job; job = null; if (current) { const e = recordPermissionError(error, '麦克风不可用或录音失败，请检查授权及是否被其他应用占用'); emit(current.id, { recording: false, starting: false, audioError: e.message, needSettings: e.code === 'RECORD_AUTH_DENIED' }); } });
@@ -54,8 +58,8 @@ function createRecorderService(platform, repository) {
     subscribe(id, listener) { listeners.set(id, listener); const s = states.get(id); if (s) listener(s); return () => { if (listeners.get(id) === listener) listeners.delete(id); }; },
     start(id, options = {}) {
       if (job || pending.has(id)) throw new Error('上一段录音仍在处理，请保存或重试后再开始');
-      const maxSeconds = options.parentId ? 60 : 180;
-      job = { id, startedAt: null, maxSeconds, parentId: options.parentId || null, repository: repository.forRecord ? repository.forRecord(id) : repository }; emit(id, { starting: true, recording: false, savingAudio: false, canRetryAudio: false, cancelled: false, interrupted: false, needSettings: false, audioError: '', seconds: 0 });
+      const maxSeconds = options.transient ? 60 : 180;
+      job = { id, startedAt: null, maxSeconds, transient: !!options.transient, parentId: options.parentId || null, repository: options.transient ? null : repository.forRecord ? repository.forRecord(id) : repository }; emit(id, { starting: true, recording: false, savingAudio: false, canRetryAudio: false, cancelled: false, interrupted: false, needSettings: false, audioError: '', seconds: 0 });
       try { manager.start({ duration: maxSeconds * 1000, sampleRate: 16000, numberOfChannels: 1, encodeBitRate: 48000, format: 'mp3' }); }
       catch (e) { job = null; emit(id, { starting: false }); throw new Error('无法启动录音，请检查麦克风'); }
     },
@@ -67,6 +71,7 @@ function createRecorderService(platform, repository) {
       for (const [id, audio] of pending) if (audio.parentId === parentId && audio.repository === target) return id;
       return null;
     },
+    forget(id) { if (!pending.has(id) && (!job || job.id !== id)) states.delete(id); },
     retry: persist
   };
 }

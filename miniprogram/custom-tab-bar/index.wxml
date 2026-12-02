@@ -1,7 +1,0 @@
-<view class="tab-bar" style="font-size:{{labelSize}}px;">
-  <button wx:for="{{tabs}}" wx:key="path" class="tab {{selected === index ? 'active' : ''}}" data-index="{{index}}" bindtap="switchTab" aria-label="{{item.label}}{{selected === index ? '，当前页面' : ''}}" hover-class="pressed">
-    <image src="/assets/{{item.icon}}{{selected === index ? '-active' : ''}}.png" mode="aspectFit" aria-hidden="true" />
-    <text>{{item.label}}</text>
-    <view class="selected-mark" wx:if="{{selected === index}}"></view>
-  </button>
-</view>

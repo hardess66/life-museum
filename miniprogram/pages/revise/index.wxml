@@ -1,0 +1,25 @@
+<view class="page revision-page" style="{{readingStyle}}">
+  <view class="context">修改故事</view><view class="heading">{{title}}</view>
+  <view wx:if="{{error}}" class="error">{{error}}</view>
+  <view wx:if="{{applied}}"><view class="section">修改已保存</view><button class="primary section" bindtap="openStory">查看故事</button></view>
+  <block wx:elif="{{title}}">
+    <view class="subheading section">哪里需要改？</view>
+    <textarea class="instruction" value="{{draft}}" bindinput="editDraft" disabled="{{extracting || voiceBusy}}" maxlength="10000" auto-height placeholder="例如：进厂是1988年，把1987年改过来。" adjust-position="{{true}}" cursor-spacing="32" disable-default-padding="{{true}}" />
+    <view class="note">{{saved}}</view>
+    <button class="secondary section" bindtap="tapRecord" disabled="{{extracting || voiceStarting || voiceSaving || voiceTranscribing || voiceRetryAudio || voicePrivacy}}">{{voiceRecording ? '结束录音，转成文字 ' + voiceClock : voiceStarting ? '准备麦克风…' : voiceSaving ? '正在保存原声…' : voiceTranscribing ? '正在转成文字…' : '说说怎么改'}}</button>
+    <button wx:if="{{voiceRecording}}" bindtap="cancelInline">取消录音</button>
+    <view wx:if="{{voiceError}}" class="error">{{voiceError}}</view><view wx:if="{{voiceHint}}" class="note">{{voiceHint}}</view>
+    <view class="actions wrap"><button wx:if="{{voiceRetryAudio}}" bindtap="retryInlineAudio">重试保存原声</button><button wx:if="{{voicePending && !voiceBusy}}" bindtap="transcribeInline">{{voicePending.transcribed ? '放入输入框' : '重试转写'}}</button><button wx:if="{{voicePending || voiceDraftCount}}" bindtap="inlineSource" disabled="{{voiceBusy}}">回听原声</button><button wx:if="{{voiceNeedSettings}}" bindtap="voiceSettings">麦克风设置</button></view>
+    <button class="primary section" bindtap="propose" loading="{{extracting}}" disabled="{{extracting || voiceBusy || !hasDraft}}">{{extracting ? '处理中…' : '生成修改建议'}}</button>
+    <view wx:if="{{clarification}}" class="card section">{{clarification}}</view>
+    <block wx:if="{{proposal}}">
+      <view class="subheading section">核对修改</view>
+      <view wx:for="{{differences}}" wx:key="key" class="change-card"><view class="label">{{item.label}}</view><view class="change-before pre" user-select>原来：{{item.before}}</view><view class="change-after pre" user-select>改为：{{item.after}}</view></view>
+      <view wx:if="{{stale}}" class="error">故事已有新修改，请重新生成建议。</view>
+      <button class="secondary section" bindtap="toggleFineEdit">{{fineEdit ? '收起编辑' : '再改一下'}}</button>
+      <event-form wx:if="{{fineEdit}}" value="{{proposal}}" section="all" edit-people="{{true}}" show-evidence="{{false}}" bindchange="editProposal" />
+      <button class="primary section" bindtap="apply" disabled="{{extracting || voiceBusy || stale || !differences.length}}">确认保存修改</button>
+    </block>
+  </block>
+  <view wx:if="{{voicePrivacy}}" class="privacy-mask"><view class="privacy-dialog"><view class="subheading">用声音修改</view><view class="note">录音保存后交给千问转写，核对建议后才修改故事。原声会同步到当前档案。</view><button bindtap="voiceContract">阅读{{voicePrivacyName}}</button><button class="primary section" open-type="agreePrivacyAuthorization" bindagreeprivacyauthorization="agreeVoicePrivacy">同意</button><button class="section" bindtap="rejectVoicePrivacy">继续打字</button></view></view>
+</view>

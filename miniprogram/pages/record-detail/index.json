@@ -1,6 +1,7 @@
 {
   "navigationBarTitleText": "故事原件",
   "usingComponents": {
-    "delete-record": "/components/delete-record/index"
+    "delete-record": "/components/delete-record/index",
+    "memory-photos": "/components/memory-photos/index"
   }
 }

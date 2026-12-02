@@ -1,1 +1,16 @@
-<view class="page" style="{{readingStyle}}"><view class="eyebrow">从一个名字开始</view><view class="heading">为谁，珍藏一生？</view><view class="muted">一位普通人的经历，也值得好好留下。</view><view class="card section"><text class="label">姓名或称谓 · 必填</text><input value="{{name}}" maxlength="30" data-field="name" bindinput="input" placeholder="如：爸爸、外婆、自己的名字" placeholder-style="color:#59636f" /><text class="label">出生年份 · 选填</text><input type="number" value="{{birthYear}}" maxlength="4" data-field="birthYear" bindinput="input" placeholder="不确定就留空" placeholder-style="color:#59636f" /><text class="label">一句简介 · 选填</text><textarea value="{{bio}}" maxlength="300" data-field="bio" bindinput="input" placeholder="你想怎样介绍这位故事的主人？" placeholder-style="color:#59636f" /></view><view wx:if="{{error}}" class="error">{{error}}</view><button class="primary" bindtap="save" loading="{{busy}}" disabled="{{busy}}">{{first ? '添加这位家人' : '保存档案'}}</button><view class="footer-note">家族资料云端保存 · 每位成员最多 100 个节点</view></view>
+<view class="page" style="{{readingStyle}}">
+  <view class="heading">{{creating ? (placeholder ? '补全家人资料' : '添加家人') : '编辑资料'}}</view>
+  <view class="card">
+    <text class="label">姓名</text><input value="{{name}}" maxlength="30" data-field="name" bindinput="input"/>
+    <text class="label">性别</text><picker range="{{genders}}" value="{{genderIndex}}" data-field="genderIndex" bindchange="choose"><view class="relation-picker">{{genders[genderIndex]}}</view></picker>
+    <text class="label">出生日期</text><input value="{{birthDate}}" maxlength="10" data-field="birthDate" bindinput="input" placeholder="例如 1958 或 1958-08-16"/>
+    <view class="row between section"><text>已故</text><switch checked="{{deceased}}" data-field="deceased" bindchange="input" aria-label="已故"/></view>
+    <text class="label">简介</text><textarea value="{{bio}}" maxlength="300" data-field="bio" bindinput="input"/>
+  </view>
+  <view wx:if="{{creating && !placeholder && people.length}}" class="card">
+    <text class="label">给谁添加家人</text><picker range="{{people}}" range-key="name" value="{{targetIndex}}" data-field="targetIndex" bindchange="choose"><view class="relation-picker">{{people[targetIndex].name}}</view></picker>
+    <text class="label">新家人是这位家人的</text><picker range="{{options}}" value="{{relationIndex}}" data-field="relationIndex" bindchange="choose"><view class="relation-picker">{{options[relationIndex] || '选择关系'}}</view></picker>
+    <picker wx:if="{{relationIndex >= 0 && relationIndex !== 2 && relationIndex !== 5}}" range="{{kinds}}" value="{{kindIndex}}" data-field="kindIndex" bindchange="choose"><view class="relation-picker">{{kinds[kindIndex]}}</view></picker>
+  </view>
+  <view wx:if="{{error}}" class="error">{{error}}</view><button class="primary" bindtap="save" loading="{{busy}}" disabled="{{busy || blocked}}">保存</button>
+</view>

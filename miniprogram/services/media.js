@@ -23,18 +23,23 @@ function registerOriginal(fileID, path, userId) {
   const stat = wx.getFileSystemManager().statSync(path);
   cache[fileID] = { path, size: stat.size, usedAt: Date.now() }; trim(cache, storageKey, fileID);
 }
-async function resolve(path) {
+async function resolve(path, personId) {
+  const account = require('./account');
+  const context = () => personId ? account.personContext(personId) : account.active();
+  if (context().permission !== 'owner') {
+    await account.refresh(); context();
+    if (String(path).startsWith('cloud://')) { const result = await cloud.call('assetURL', { assetId: assetId(path) }); return result.url; }
+  }
   if (!String(path).startsWith('cloud://')) {
     if (available(path)) return path;
-    const repo = require('./account').getRepository(), journal = repo.journal();
+    const repo = account.forContext(context()), journal = repo.journal();
     const record = journal.state.records.find(r => journal.localAudio[r.id] === path && String(r.audioPath).startsWith('cloud://'));
     if (!record) throw new Error('原声文件不可用，请检查是否已同步到云端');
-    return resolve(record.audioPath);
+    return resolve(record.audioPath, personId);
   }
   const storageKey = key(), cache = wx.getStorageSync(storageKey) || {}, found = cache[path];
   if (found && available(found.path)) { found.usedAt = Date.now(); wx.setStorageSync(storageKey, cache); return found.path; }
   const result = await cloud.call('assetURL', { assetId: assetId(path) });
-  if (!result.url || !result.url.startsWith('https://')) throw new Error('云端原声地址不可用');
   const file = await new Promise((resolve, reject) => wx.downloadFile({ url: result.url, success: r => r.statusCode === 200 ? resolve(r.tempFilePath) : reject(new Error('原声下载失败，请重试')), fail: () => reject(new Error('原声下载失败，请检查网络和下载合法域名')) }));
   const target = wx.env.USER_DATA_PATH + '/cache-' + assetId(path) + '-' + Date.now() + '-' + Math.random().toString(36).slice(2) + '.mp3';
   await new Promise((resolve, reject) => wx.getFileSystemManager().saveFile({ tempFilePath: file, filePath: target, success: resolve, fail: () => reject(new Error('原声缓存失败，请释放设备空间')) }));
@@ -47,7 +52,7 @@ function forget(fileIDs, localPaths, userId) {
   for (const id of fileIDs) { if (cache[id]) paths.add(cache[id].path); delete cache[id]; }
   const fs = wx.getFileSystemManager(), root = wx.env.USER_DATA_PATH + '/';
   for (const path of paths) {
-    if (!String(path).startsWith(root) || String(path).slice(root.length).split('/').includes('..')) continue;
+    if (!String(path).startsWith(root)) continue;
     if (available(path)) fs.unlinkSync(path);
   }
   wx.setStorageSync(storageKey, cache);

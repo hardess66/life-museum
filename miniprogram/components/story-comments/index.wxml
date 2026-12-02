@@ -1,0 +1,58 @@
+<view class="comments">
+  <view wx:if="{{eventId}}" class="story-like-bar">
+    <button class="story-like-btn {{liked ? 'liked' : ''}} {{justLiked ? 'just-liked' : ''}}" bindtap="likeStory" disabled="{{busy}}">
+      <image src="/assets/ui/good-{{liked ? 'ink' : 'muted'}}.png" mode="aspectFit" aria-hidden="true" />
+      <text>{{liked ? '已赞' : '点赞'}}</text>
+    </button>
+    <view wx:if="{{likeLabel}}" class="story-like-names">
+      <text>{{likeLabel}} 赞过</text>
+    </view>
+  </view>
+  <view class="comments-header">
+    <text class="subheading">{{eventId ? '家人评论' : '家人祝福'}}{{rows.length ? ' (' + rows.length + ')' : ''}}</text>
+    <button wx:if="{{templateId}}" class="subscribe-link" bindtap="subscribe">新留言提醒 ›</button>
+  </view>
+  <view wx:if="{{!rows.length && !error}}" class="comments-empty">暂无留言，说说你的感受吧</view>
+  <view wx:for="{{rows}}" wx:key="id" class="comment {{item.parentId ? 'reply' : ''}}">
+    <view class="comment-head">
+      <view class="comment-author-wrap">
+        <text class="comment-author">{{item.authorName}}</text>
+        <text wx:if="{{item.parentId}}" class="comment-reply-badge">回复</text>
+      </view>
+      <view class="comment-tools">
+        <button class="comment-tool {{item.liked ? 'liked' : ''}}" data-id="{{item.id}}" data-liked="{{item.liked}}" data-action="likeComment" bindtap="action" disabled="{{busy}}">
+          <image src="/assets/ui/good-{{item.liked ? 'ink' : 'muted'}}.png" mode="aspectFit" aria-hidden="true" />
+          <text>{{item.likeCount || '赞'}}</text>
+        </button>
+        <button wx:if="{{!item.parentId}}" class="comment-tool" data-id="{{item.id}}" data-name="{{item.authorName}}" bindtap="reply" disabled="{{busy}}">回复</button>
+        <button wx:if="{{item.canDelete}}" class="comment-tool comment-delete" data-id="{{item.id}}" data-action="deleteComment" bindtap="action" disabled="{{busy}}">删除</button>
+      </view>
+    </view>
+    <view wx:if="{{item.text}}" class="comment-text pre">{{item.text}}</view>
+    <button wx:else class="comment-audio" data-id="{{item.id}}" data-action="commentAudio" bindtap="action">
+      <image src="/assets/ui/mic-ink.png" mode="aspectFit" aria-hidden="true" />
+      <text>语音留言 · {{item.seconds}} 秒</text>
+    </button>
+  </view>
+  <view class="comment-composer-wrap">
+    <view wx:if="{{replyId}}" class="replying-bar">
+      <text>回复 {{replyName}}</text>
+      <button class="replying-cancel" bindtap="cancelReply">取消</button>
+    </view>
+    <view wx:if="{{clip}}" class="clip-bar">
+      <text>已录语音 · {{seconds}} 秒</text>
+      <button class="replying-cancel" bindtap="clearClip" disabled="{{busy}}">重录</button>
+    </view>
+    <view class="comment-composer">
+      <button wx:if="{{needsPrivacy}}" class="voice-trigger privacy-trigger" open-type="agreePrivacyAuthorization" bindagreeprivacyauthorization="consent">授权语音</button>
+      <button wx:elif="{{!clip && !text}}" class="voice-trigger {{recording ? 'recording-active' : ''}}" bindtap="record" disabled="{{busy}}" aria-label="{{recording ? '结束录音' : '录制语音评论'}}">
+        <image wx:if="{{!recording}}" src="/assets/ui/mic-ink.png" mode="aspectFit" aria-hidden="true" />
+        <text wx:if="{{recording}}">完成 {{seconds}}s</text>
+      </button>
+      <input wx:if="{{!clip && !recording}}" class="comment-input" value="{{text}}" maxlength="500" bindinput="input" disabled="{{busy}}" placeholder="{{replyId ? '回复 ' + replyName + '…' : eventId ? '写下评论…' : '写一句祝福…'}}" placeholder-style="color:#8a9097" confirm-type="send" bindconfirm="send" />
+      <view wx:elif="{{recording}}" class="recording-status">正在录音，点击左侧完成…</view>
+      <button wx:if="{{clip || text}}" class="comment-send primary" bindtap="send" disabled="{{busy || recording}}">发送</button>
+    </view>
+  </view>
+  <view wx:if="{{error}}" class="error">{{error}}<button bindtap="reload">重新加载</button></view>
+</view>

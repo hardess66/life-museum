@@ -1,1 +1,22 @@
-{"permissions":{"openapi":[]},"triggers":[{"name":"lifeBackupSweep","type":"timer","config":"0 */5 * * * * *"}]}
+{
+  "permissions": {
+    "openapi": [
+      "urllink.generate",
+      "subscribeMessage.send",
+      "phonenumber.getPhoneNumber",
+      "wxacode.getUnlimited"
+    ]
+  },
+  "triggers": [
+    {
+      "name": "lifeBackupSweep",
+      "type": "timer",
+      "config": "0 */5 * * * * *"
+    },
+    {
+      "name": "lifeReminderSweep",
+      "type": "timer",
+      "config": "0 */5 * * * * *"
+    }
+  ]
+}

@@ -1,4 +1,4 @@
-const { readablePage, read, save } = require('../../services/reading');
+const { readablePage, save } = require('../../services/reading');
 const { guard, modal } = require('../../utils/page');
 const account = require('../../services/account');
 const api = require('../../services/apiClient');
@@ -6,9 +6,8 @@ Page(readablePage({
   data: { checking: false, health: '', error: '' },
   onShow() { try { guard(); } catch (e) { this.setData({ error: e.message }); } },
   setSmartFollowup(event) {
-    const previous = read().smartFollowup;
-    try { const next = save({ smartFollowup: event.detail.value }); this.setData({ smartFollowup: next.smartFollowup, error: '' }); }
-    catch (e) { this.setData({ smartFollowup: previous, error: '设置未保存，请重试' }); }
+    const next = save({ smartFollowup: event.detail.value });
+    this.setData({ smartFollowup: next.smartFollowup, error: '' });
   },
   async check() {
     if (this.data.checking) return;

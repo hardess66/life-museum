@@ -1,1 +1,21 @@
-.evidence{border-left:3px solid #8db6ed;padding:16px;background:var(--wash);font-size:var(--body-size)}.source-snapshot{font-size:var(--small-size);color:var(--muted);margin-top:14px}.story-reading{padding:24px 0;border-bottom:1px solid var(--line);margin-bottom:24px}.story-reading .body-text{margin-top:24px}.source-toggle{background:var(--wash);border:0;text-align:left;font-size:var(--small-size)}.reading-title{font-size:var(--hero-size);line-height:1.5}
+.detail-page{padding-top:14px}
+.detail-eyebrow{display:inline-block;font-size:var(--caption-size);color:var(--muted);background:var(--wash);padding:3px 10px;border-radius:999px;margin-bottom:6px}
+.story-reading{padding:8px 0 22px;border-bottom:1px solid var(--line)}
+.reading-title{font-size:var(--hero-size);line-height:1.42;margin:6px 0 10px}
+.detail-meta{font-size:var(--caption-size);color:var(--muted);line-height:1.5}
+.detail-people{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.person-tag{display:inline-block;padding:2px 10px;border-radius:6px;background:var(--wash);color:var(--muted);font-size:13px;line-height:1.5;white-space:nowrap}
+.story-body{margin:20px 0 12px;line-height:1.9;color:var(--ink)}
+.shared-gallery{display:flex;flex-direction:column;gap:10px;margin-top:14px}
+.shared-photo{width:100%;border-radius:14px;background:var(--wash)}
+.story-supplement{padding:20px 0 4px;margin-top:16px;border-top:1px solid var(--line)}
+.story-supplement .body-text{margin-top:12px}
+.edit-card{padding:4px 0 12px}
+.edit-actions{margin:16px 0 8px}
+.owner-toolbar{display:flex;gap:10px;margin:18px 0 8px}
+.detail-page .toolbar-btn{flex:1;min-width:0;min-height:44px;margin:0;padding:8px 10px;border:1px solid var(--line);border-radius:12px;background:var(--wash);color:var(--ink);font-size:var(--caption-size);font-weight:500;display:flex;align-items:center;justify-content:center;gap:6px}
+.detail-page .toolbar-btn.toolbar-share{background:var(--accent);border-color:var(--accent);color:#fff}
+.toolbar-icon{width:17px;height:17px;flex-shrink:0}
+.edit-save-state{margin-top:10px;font-size:var(--caption-size);color:var(--muted)}
+.voice-list{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.detail-page .voice-play-btn{width:auto;min-height:40px;margin:0;padding:8px 14px;border:1px solid var(--line);border-radius:999px;background:#fff;color:var(--ink);font-size:var(--caption-size);display:inline-flex;align-items:center;gap:6px}

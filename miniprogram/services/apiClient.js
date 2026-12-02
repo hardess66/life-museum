@@ -21,5 +21,7 @@ module.exports = {
   health: () => require('./cloudClient').call('health'),
   transcribe: (path, recordId) => cloudRequest('transcribe', { recordId }),
   guide: data => cloudRequest('guide', { recordId: data.recordId, guidanceVersion: data.guidanceVersion }),
+  reviseCard: data => cloudRequest('reviseCard', data),
+  revise: data => cloudRequest('revise', data),
   extract: data => cloudRequest('extract', data)
 };

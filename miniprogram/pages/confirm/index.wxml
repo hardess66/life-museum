@@ -1,55 +1,61 @@
 <view class="page confirm-page" style="{{readingStyle}}">
-  <scroll-view class="review-scroll" scroll-y scroll-into-view="{{scrollTarget}}" scroll-with-animation>
+  <view class="review-scroll">
     <view class="review-content">
       <view wx:if="{{person}}" class="context">{{person.name}}的故事 · 核对后收入</view>
       <view class="heading">看看，是你记得的样子吗？</view>
-      <view class="muted">{{candidates.length ? '整理出 ' + candidates.length + ' 段故事。读一读，需要时再修改。' : '原话已经保留，可以慢慢整理。'}}</view>
+      <view wx:if="{{isSupplement}}" class="context">补充到：{{targetTitle || '原故事已不可用'}}</view>
+
 
       <view wx:if="{{stale}}" class="error">原文已修改，请重新整理。下方旧内容仅供查看。<button bindtap="editRecord">返回记录重新整理</button></view>
       <view wx:if="{{batch.confirmedAt}}" class="card section">
         <view class="subheading">这次讲述已经核对完成</view>
-        <view class="muted">选中的故事已收入博物馆，原话仍然保留。</view>
+
         <button class="primary section" bindtap="museum">去看已收入的故事</button>
       </view>
       <block wx:elif="{{batch && !stale}}">
         <view wx:if="{{!candidates.length}}" class="empty section">
           <view class="subheading">这段记忆，还可以慢慢整理</view>
-          <view class="muted">原话已保留。你可以自己填写一段故事，也可以稍后再来。</view>
+
         </view>
         <view wx:for="{{candidates}}" wx:key="id" id="story-{{item.id}}" class="card candidate {{item.selected ? 'is-selected' : ''}}">
           <view class="candidate-top">
             <text class="story-number">第 {{index + 1}} 段故事</text>
             <button class="selection {{item.selected ? 'checked' : ''}}" data-index="{{index}}" bindtap="select" disabled="{{busy}}" aria-label="{{item.selected ? '已选中，点击取消选择' : '未选中，点击选择'}}第{{index + 1}}段故事"><text class="selection-mark">{{item.selected ? '✓' : '＋'}}</text>{{item.selected ? '已选中' : '未选中'}}</button>
           </view>
-          <view class="story-heading">{{item.title || '给这段故事起个名字'}}</view>
-          <view class="story-meta">{{item.time.raw || '时间暂时记不清'}}{{item.location ? ' · ' + item.location : ''}}</view>
-          <view class="story-summary pre" user-select>{{item.summary || '写下你想保留的内容。'}}</view>
+          <view wx:if="{{expanded[item.id] !== 'content' && expanded[item.id] !== 'all'}}" class="story-heading">{{item.title || '给这段故事起个名字'}}</view>
+          <view class="story-meta">{{candidateTimeLabels[index]}}{{item.location ? ' · ' + item.location : ''}}</view>
+          <view wx:if="{{expanded[item.id] !== 'content' && expanded[item.id] !== 'all'}}" class="story-summary pre" user-select>{{item.summary || '写下你想保留的内容。'}}</view>
           <view wx:if="{{item.issues.length}}" class="review-issues">
             <view class="review-issues-title">请留意</view>
             <view wx:for="{{item.issues}}" wx:for-item="issue" wx:key="*this">{{issue}}</view>
           </view>
           <view wx:if="{{invalidId === item.id}}" class="error">{{validationError}}</view>
-          <view wx:if="{{expanded[item.id]}}" class="candidate-editor">
-            <view class="muted">只改需要调整的地方，记不清的时间可以留空。</view>
-            <event-form class="story-form" value="{{item}}" data-index="{{index}}" bindchange="change" />
+          <view class="story-tools">
+            <button class="{{expanded[item.id] === 'content' ? 'active' : ''}}" data-id="{{item.id}}" data-section="content" bindtap="toggleEdit" disabled="{{busy}}">改文字</button>
+            <button class="{{expanded[item.id] === 'time' ? 'active' : ''}}" data-id="{{item.id}}" data-section="time" bindtap="toggleEdit" disabled="{{busy}}">改时间</button>
+            <button class="{{expanded[item.id] === 'details' ? 'active' : ''}}" data-id="{{item.id}}" data-section="details" bindtap="toggleEdit" disabled="{{busy}}">地点与分类</button>
+            <button class="{{expanded[item.id] === 'source' ? 'active' : ''}}" data-id="{{item.id}}" data-section="source" bindtap="toggleEdit" disabled="{{busy}}">原话</button>
           </view>
-          <button class="edit-toggle" data-id="{{item.id}}" bindtap="toggleEdit" disabled="{{busy}}" aria-expanded="{{expanded[item.id] ? true : false}}">{{expanded[item.id] ? '收起修改 ↑' : '修改内容或查看原话 ›'}}</button>
+          <view wx:if="{{expanded[item.id]}}" class="candidate-editor">
+            <event-form class="story-form" value="{{item}}" section="{{expanded[item.id]}}" data-index="{{index}}" bindchange="change" />
+            <view class="edit-completion"><text class="save-status">{{saved}}</text><button data-id="{{item.id}}" bindtap="finishEdit" disabled="{{busy}}">{{expanded[item.id] === 'source' && !item.manual ? '收起' : '完成修改'}}</button></view>
+          </view>
         </view>
         <button class="manual-story" bindtap="manual" disabled="{{busy || candidates.length >= 30}}">＋ 自己补充一段故事</button>
-        <view class="review-note">只收入选中的故事，原话会继续保留。</view>
+
       </block>
       <view wx:if="{{stale}}" class="card section">
-        <view wx:for="{{candidates}}" wx:key="id"><view class="item-title">{{item.title}}</view><view class="muted">{{item.time.raw || '时间暂时记不清'}} · {{item.summary}}</view><view class="divider"></view></view>
+        <view wx:for="{{candidates}}" wx:key="id"><view class="item-title">{{item.title}}</view><view class="muted">{{candidateTimeLabels[index]}} · {{item.summary}}</view><view class="divider"></view></view>
       </view>
       <view wx:if="{{!batch && error}}" class="error">{{error}}<button bindtap="reload">重试打开</button></view>
     </view>
-  </scroll-view>
+  </view>
   <view wx:if="{{batch && !stale && !batch.confirmedAt}}" class="review-footer">
-    <view wx:if="{{error}}" class="footer-error">{{error}}<button wx:if="{{saveFailed}}" bindtap="persist" disabled="{{busy}}">重试保存</button></view>
+    <view wx:if="{{error}}" class="footer-error">{{error}}</view>
     <view class="review-status"><text>{{selectedCount ? '已选 ' + selectedCount + ' 段故事' : '请选择想收入的故事'}}</text><text class="save-status">{{saved}}</text></view>
     <view class="review-actions">
       <button class="later-button" bindtap="later" disabled="{{busy}}">稍后核对</button>
-      <button class="primary" bindtap="confirm" loading="{{busy}}" disabled="{{busy || !selectedCount}}">{{busy ? '正在收入…' : selectedCount ? '确认收入 ' + selectedCount + ' 段' : '请先选择故事'}}</button>
-    </view>
+      <button wx:if="{{canManageMemory}}" class="primary" bindtap="confirm" loading="{{busy}}" disabled="{{busy || !selectedCount}}">{{busy ? '正在保存…' : selectedCount ? (isSupplement ? '确认补充到原故事' : '确认收入 ' + selectedCount + ' 段') : '请先选择故事'}}</button>
+    <button wx:if="{{!canManageMemory}}" class="primary" bindtap="submitContribution" disabled="{{busy}}" loading="{{busy}}">提交给档案管理人</button></view>
   </view>
 </view>

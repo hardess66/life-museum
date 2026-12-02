@@ -9,7 +9,7 @@ function validateEvent(event, input) {
   ['title', 'summary', 'evidenceQuote'].forEach(k => {
     if (typeof event[k] !== 'string' || !event[k].trim()) fail('请填写标题、摘要和原文依据');
   });
-  if (event.title.length > 100 || event.summary.length > 1500) fail('标题或摘要过长');
+  if (event.title.length > 100 || event.summary.length > 10000) fail('标题或摘要过长');
   if (typeof input !== 'string' || !input.includes(event.evidenceQuote)) fail('原文依据必须是本次记录中的连续原文');
   if (typeof event.type !== 'string' || !event.type.trim() || event.type.length > 30) fail('事件类型请填写 1–30 字');
   if (event.location !== null && (typeof event.location !== 'string' || event.location.length > 200)) fail('地点格式不正确');
@@ -50,9 +50,10 @@ function sortEvents(events) {
     return (aYear || 0) - (bYear || 0) || (a.time.month || 0) - (b.time.month || 0) || (a.time.day || 0) - (b.time.day || 0) || left.index - right.index;
   }).map(x => x.event);
 }
-function eventView(event) { return Object.assign({}, event, { timeLabel: event.time.raw || '时间待补充', locationLabel: event.location || '地点待补充', precisionLabel: PRECISION_LABELS[PRECISIONS.indexOf(event.time.precision)] }); }
-function groupEvents(events) {
-  const sorted = sortEvents(events).map(eventView);
-  return { dated: sorted.filter(x => x.time.startYear !== null), undated: sorted.filter(x => x.time.startYear === null) };
+function formatTime(time) {
+  const relative = /^(?:今|昨|前|大前|明|后|大后|本|这|上|下|[一二两三四五六七八九十\d]+(?:天|周|星期|个?月|年)[前后])/.test(time.raw || '');
+  if (relative && time.startYear && ['year', 'month', 'day'].includes(time.precision)) return time.startYear + '年' + (time.month ? time.month + '月' : '') + (time.day ? time.day + '日' : '');
+  return time.raw || '时间待补充';
 }
-module.exports = { TYPES, PRECISIONS, PRECISION_LABELS, emptyTime, validateEvent, sortEvents, eventView, groupEvents };
+function eventView(event) { return Object.assign({}, event, { timeLabel: formatTime(event.time), locationLabel: event.location || '地点待补充', precisionLabel: PRECISION_LABELS[PRECISIONS.indexOf(event.time.precision)] }); }
+module.exports = { TYPES, PRECISIONS, PRECISION_LABELS, emptyTime, validateEvent, sortEvents, eventView, formatTime };

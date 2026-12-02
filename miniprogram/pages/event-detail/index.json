@@ -1,1 +1,8 @@
-{"navigationBarTitleText":"故事详情","usingComponents":{"event-form":"/components/event-form/index"}}
+{
+  "navigationBarTitleText": "故事详情",
+  "usingComponents": {
+    "story-comments": "/components/story-comments/index",
+    "event-form": "/components/event-form/index",
+    "memory-photos": "/components/memory-photos/index"
+  }
+}

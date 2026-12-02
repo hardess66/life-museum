@@ -16,7 +16,7 @@ const methods = {
     this.setData({ voiceMode, inputFocus: false, voiceError: '', voiceHint: '' }, () => {
       if (!voiceMode) this.afterLayout(() => { if (this._active && !this.data.voiceMode) this.setData({ inputFocus: true }); });
     });
-    if (voiceMode && wx.hideKeyboard) wx.hideKeyboard();
+    if (voiceMode) wx.hideKeyboard();
     this.afterLayout(() => { this.measureScroll(); if (this._followTail) this.scrollLatest(); });
   },
   inputFocused() { this.setData({ inputFocus: true }); },
@@ -26,7 +26,6 @@ const methods = {
     this._inlineRecorder = this._inlineRecorder || getRecorderService(); this._voiceSession = session;
     this._voiceUnsubscribe = this._inlineRecorder.subscribe(session, state => {
       if (!this._active) return;
-      try { this.assertContext(); } catch (e) { return; }
       const holding = !!this._voiceHold;
       updateView(this, { voiceBusy: !!(state.starting || state.recording || state.savingAudio), voiceStarting: !!state.starting, voiceRecording: !!state.recording && holding,
         voiceSaving: !!state.savingAudio, voiceSeconds: state.seconds || 0, voiceClock: clock(state.seconds || 0), voiceRetryAudio: !!state.canRetryAudio, voiceNeedSettings: !!state.needSettings, voiceError: state.audioError || '' });
@@ -48,8 +47,8 @@ const methods = {
     const pending = this._requestedVoiceId ? candidates.find(r => r.id === this._requestedVoiceId) : candidates[0];
     if (this._requestedVoiceId && !pending) { this.setData({ voicePending: null, voiceError: '这段原声已处理，或不属于当前对话。请从记录页重新打开。' }); return; }
     this.setData({ voicePending: pending ? { id: pending.id, transcribed: pending.originalTranscript !== null } : null, voiceDraftCount: (this._draftSources || []).length });
-    if (!this._inlineRecorder && wx.getRecorderManager) this._inlineRecorder = getRecorderService();
-    if (this._inlineRecorder && !this._requestedVoiceId) {
+    if (!this._inlineRecorder) this._inlineRecorder = getRecorderService();
+    if (!this._requestedVoiceId) {
       const session = this._inlineRecorder.pendingSession(this._id);
       if (session) { this._voiceAutoTranscribe = false; this.bindInlineRecorder(session); }
     }
@@ -77,22 +76,17 @@ const methods = {
     const hold = { y: y(event), cancel: false, kind }; this._voiceHold = hold; this._voiceAttempt = hold; this._voiceAutoTranscribe = false;
     this.setData({ voiceBusy: true, voiceStarting: true, voiceError: '', voiceHint: '', voiceNeedSettings: false, voiceCancel: false });
     try {
-      if (wx.getPrivacySetting) {
-        const privacy = await new Promise((resolve, reject) => wx.getPrivacySetting({ success: resolve, fail: e => reject(recordPermissionError(e)) }));
-        if (!this._active || this._voiceHold !== hold) return;
-        if (privacy.needAuthorization) { this._voiceHold = null; this.setData({ voicePrivacy: true, voicePrivacyName: privacy.privacyContractName || '小程序隐私保护指引' }); return; }
+      const privacy = await new Promise((resolve, reject) => wx.getPrivacySetting({ success: resolve, fail: e => reject(recordPermissionError(e)) }));
+      if (!this._active || this._voiceHold !== hold) return;
+      if (privacy.needAuthorization) { this._voiceHold = null; this.setData({ voicePrivacy: true, voicePrivacyName: privacy.privacyContractName || '小程序隐私保护指引' }); return; }
+      const setting = await new Promise((resolve, reject) => wx.getSetting({ success: resolve, fail: e => reject(recordPermissionError(e)) }));
+      if (!this._active || this._voiceHold !== hold) return;
+      if (!setting.authSetting || !setting.authSetting['scope.record']) {
+        await new Promise((resolve, reject) => wx.authorize({ scope: 'scope.record', success: resolve, fail: e => reject(recordPermissionError(e)) }));
+        if (this._active && this._voiceHold === hold) this.setData({ voiceHint: kind === 'tap' ? '麦克风已授权，请点击开始说话' : '麦克风已授权，请重新按住说话' });
+        return;
       }
-      if (wx.getSetting) {
-        const setting = await new Promise((resolve, reject) => wx.getSetting({ success: resolve, fail: e => reject(recordPermissionError(e)) }));
-        if (!this._active || this._voiceHold !== hold) return;
-        if (!setting.authSetting || !setting.authSetting['scope.record']) {
-          await new Promise((resolve, reject) => wx.authorize({ scope: 'scope.record', success: resolve, fail: e => reject(recordPermissionError(e)) }));
-          if (this._active && this._voiceHold === hold) this.setData({ voiceHint: kind === 'tap' ? '麦克风已授权，请点击开始说话' : '麦克风已授权，请重新按住说话' });
-          return;
-        }
-      } else await new Promise((resolve, reject) => wx.authorize({ scope: 'scope.record', success: resolve, fail: e => reject(recordPermissionError(e)) }));
       if (!this._active || this._voiceHold !== hold || hold.cancel) return;
-      this.assertContext();
       this._inlineRecorder = this._inlineRecorder || getRecorderService();
       const session = uid('speech'); this.bindInlineRecorder(session); this._voiceAutoTranscribe = true;
       this._requestedVoiceId = null;
@@ -125,7 +119,7 @@ const methods = {
     let record;
     this.setData({ voiceBusy: true, voiceTranscribing: true, voiceError: '', voiceHint: '' });
     try {
-      this.assertContext(); const state = this._repo.read(), parent = state.records.find(r => r.id === this._id);
+      const state = this._repo.read(), parent = state.records.find(r => r.id === this._id);
       record = state.records.find(r => r.id === this.data.voicePending.id);
       if (!record || !record.guidanceParent || record.guidanceParent.recordId !== parent.id) throw new Error('这段语音不属于当前对话，请重新打开。');
       const version = parent.guidance.version;
@@ -133,9 +127,8 @@ const methods = {
         await exists(record.audioPath); if (!this._active || epoch !== this._voiceEpoch) return;
         this._inlineTranscription = api.transcribe(record.audioPath, record.id); const result = await this._inlineTranscription;
         if (!this._active || epoch !== this._voiceEpoch) return;
-        this.assertContext(); record = this._repo.applyTranscript(record.id, result.text, record.audioPath, record.inputVersion);
+        record = this._repo.applyTranscript(record.id, result.text, record.audioPath, record.inputVersion);
       }
-      this.assertContext();
       if (this._repo.read().records.find(r => r.id === this._id).guidance.version !== version) throw new Error('对话已变化，原声与转写已保留，请核对后重试放入输入框。');
       const sources = (this._draftSources || []).concat(record.id);
       if (sources.length > MAX_VOICE_SOURCES) throw new Error('当前回答已有 10 段语音，请先发送，再继续。');

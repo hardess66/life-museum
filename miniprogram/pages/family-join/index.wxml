@@ -1,0 +1,12 @@
+<view class="page" style="{{readingStyle}}">
+<view class="heading">加入已有家庭</view><view wx:if="{{error}}" class="error">{{error}}</view>
+<view wx:for="{{requests}}" wx:key="id" class="card section">
+  <view>{{item.status === 'pending' ? '等待管理员审核' : item.status === 'approved' ? '申请已通过' : '申请未通过'}}</view>
+  <button wx:if="{{item.status === 'approved'}}" data-index="{{index}}" bindtap="enter">进入家庭</button>
+  <button wx:if="{{item.status === 'pending'}}" bindtap="status">刷新</button>
+</view>
+<form class="section" bindsubmit="submit"><view class="field-label">家庭码</view><input type="number" maxlength="6" name="code" value="{{code}}" placeholder="六位家庭码"/><button bindtap="scan">扫家庭码</button>
+<view class="field-label">我的姓名</view><input name="name" maxlength="30"/>
+<view class="field-label">我和家人的关系</view><input name="relation" maxlength="80" placeholder="例如：我是王建国的女儿"/>
+<button class="primary section" form-type="submit" loading="{{busy}}" disabled="{{busy}}">提交申请</button></form>
+</view>

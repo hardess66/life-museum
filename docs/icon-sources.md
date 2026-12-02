@@ -16,4 +16,21 @@ https://www.iconfont.cn/collections/detail?cid=22664
 
 `scripts/hippo-icons.json` 保留原始路径与来源编号，`scripts/generate-ui-icons.js` 生成本地 SVG 和 96px PNG。小程序使用 PNG，以便原生 image 组件直接显示，无远程字体请求和字体闪烁。图标显示为 20–32px，按钮点击区仍为 44–48px 或更大。
 
-发送箭头为本项目绘制的 SVG；底部导航沿用本项目绘制的图形，统一为黑灰未选中、蓝色选中。没有添加尚未实现的拍照、通话等按钮。
+2026-11-12：侧栏导航、菜单、通知、照片、关闭和发送箭头统一采用上述 Iconfont 图标集；已移除 Unicode 导航符号和手绘替代图形。后续界面图标固定从 Iconfont 选择。
+
+| 新增本地名称 | 原图标名称 | iconfont ID |
+| --- | --- | --- |
+| add | add | 15838424 |
+| museum | column-4 | 15838423 |
+| relations | link | 15838493 |
+| records | file-common | 15838475 |
+| family | home | 15838485 |
+| user | user | 15838547 |
+| menu | menu | 15838501 |
+| bell | notification | 15838506 |
+| photo | picture | 15838521 |
+| close | close | 15838444 |
+| send | direction-up | 15838461 |
+| comment | comment | 15838447 |
+| good | good | 15838483 |
+| success | success | 15838532 |

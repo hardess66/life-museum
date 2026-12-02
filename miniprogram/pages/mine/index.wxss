@@ -1,1 +1,13 @@
-.account-card{display:flex;align-items:center;text-align:left;gap:16px;padding:24px 0;border:0}.account-card .subheading{margin:0 0 4px}.account-card .initial{width:60px;height:60px;font-size:26px}.menu-group{border-top:1px solid var(--line);border-bottom:1px solid var(--line);margin:12px 0 28px}.menu-row{display:flex;align-items:center;justify-content:space-between;text-align:left;gap:16px;padding:20px 0;border:0;border-bottom:1px solid var(--line);border-radius:0;color:var(--ink)}.menu-row:last-child{border:0}.menu-row .small{margin-top:6px}
+.mine-page{padding-top:16px;min-height:100vh;background:#f8f9fb}
+.mine-page .profile-card{display:flex;align-items:center;text-align:left;gap:14px;width:100%;padding:18px;margin-bottom:18px;border:1px solid rgba(233,235,238,.8);border-radius:18px;background:#fff;box-shadow:var(--shadow-card)}
+.profile-avatar{width:54px;height:54px;flex-shrink:0;display:flex;align-items:center;justify-content:center;border-radius:16px;background:var(--selected);color:var(--accent);font-size:var(--title-size);font-weight:600}
+.profile-name{font-size:var(--body-size);font-weight:600;color:var(--ink);line-height:1.35}
+.profile-meta{margin-top:4px;font-size:var(--caption-size);color:var(--muted);line-height:1.4}
+.menu-card{margin-bottom:16px;border:1px solid rgba(233,235,238,.8);border-radius:18px;background:#fff;overflow:hidden;box-shadow:var(--shadow-card)}
+.mine-page .menu-row{display:flex;align-items:center;text-align:left;gap:12px;width:100%;min-height:56px;padding:15px 16px;border:0;border-bottom:1px solid var(--line);border-radius:0;background:#fff;color:var(--ink);font-size:var(--small-size);font-weight:400}
+.mine-page .menu-row:last-child{border-bottom:0}
+.menu-icon-wrap{width:34px;height:34px;flex-shrink:0;border-radius:10px;background:var(--wash);display:flex;align-items:center;justify-content:center}
+.menu-icon{width:19px;height:19px;opacity:.88}
+.menu-value{font-size:var(--caption-size);color:var(--muted);flex-shrink:0}
+.menu-sub{margin-top:3px;font-size:var(--caption-size);color:var(--muted);line-height:1.4}
+.row-arrow{opacity:.45}

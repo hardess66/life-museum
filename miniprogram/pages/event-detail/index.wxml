@@ -1,15 +1,59 @@
-<view class="page" style="{{readingStyle}}">
-  <view wx:if="{{person}}" class="context">{{person.name}}的时光收藏</view>
+<view class="page detail-page" style="{{readingStyle}}">
   <view wx:if="{{error}}" class="error">{{error}}</view>
   <block wx:if="{{event}}">
-    <view class="heading reading-title">{{event.title}}</view><view class="row wrap"><text class="pill">{{event.type}}</text><text wx:if="{{event.status === 'withdrawn'}}" class="pill">已撤回待整理</text></view>
+    <view wx:if="{{person}}" class="detail-eyebrow">{{person.name}}的故事</view>
     <block wx:if="{{!editing}}">
-      <view class="story-reading"><view class="time">{{event.timeLabel}}{{event.location ? ' · ' + event.location : ''}}</view><view class="pre body-text" user-select>{{event.summary}}</view><view wx:if="{{event.people.length}}" class="note">故事里的人：{{event.people}}</view></view>
-      <button wx:if="{{record.audioPath}}" class="secondary section" bindtap="play" loading="{{loadingAudio}}" disabled="{{loadingAudio}}">{{loadingAudio ? '正在加载原声…' : playing ? '停止回听' : '回听这段故事的原声'}}</button>
-      <button class="source-toggle" bindtap="toggleSources">{{showSources ? '收起原文与来源 −' : '查看原文与来源 ＋'}}</button>
-      <view wx:if="{{showSources}}" class="section"><view class="subheading">原文依据</view><view class="evidence pre" user-select>{{event.evidenceQuote}}</view><view wx:for="{{event.issues}}" wx:key="*this" class="note">待核对：{{item}}</view><button class="secondary section" bindtap="source">查看完整记录与原声 ›</button><view class="muted">本次整理时的原文</view><view class="pre source-snapshot" user-select>{{batch.inputTextSnapshot}}</view></view>
-      <view wx:if="{{event.status === 'confirmed'}}" class="actions"><button bindtap="edit">修改故事</button><button class="danger" bindtap="withdraw">撤回待整理</button></view>
+      <view class="story-reading">
+        <view class="heading reading-title">{{event.title}}</view>
+        <view class="detail-meta">{{event.timeLabel}}{{event.location ? ' · ' + event.location : ''}}</view>
+        <view wx:if="{{event.people.length}}" class="detail-people">
+          <text wx:for="{{event.people}}" wx:key="*this" class="person-tag">{{item}}</text>
+        </view>
+        <view class="pre body-text story-body" user-select>{{event.summary}}</view>
+        <block wx:if="{{shared}}">
+          <view wx:if="{{event.photos && event.photos.length}}" class="shared-gallery">
+            <image wx:for="{{event.photos}}" wx:key="*this" class="shared-photo" src="{{item}}" mode="widthFix" data-url="{{item}}" bindtap="preview" />
+          </view>
+        </block>
+        <memory-photos wx:else id="photos" layout="gallery" person-id="{{person.id}}" record-ids="{{records}}" editable-id="{{isOwner ? event.recordId : ''}}" event-id="{{event.id}}" filtered="{{true}}" asset-ids="{{photos}}" removable="{{false}}" bindchange="photosChanged" />
+        <view wx:for="{{event.supplements}}" wx:key="id" class="story-supplement">
+          <view class="subheading">{{item.title}}</view>
+          <view class="time">{{item.time.raw}}</view>
+          <view class="pre body-text">{{item.summary}}</view>
+        </view>
+      </view>
     </block>
-    <view wx:else class="card section"><event-form id="event-editor" value="{{editValue}}" bindchange="change" /><view class="actions"><button bindtap="cancel">取消</button><button class="primary" bindtap="save">保存修改</button></view></view>
+    <view wx:else class="edit-card">
+      <event-form value="{{editValue}}" section="all" edit-people="{{true}}" show-evidence="{{false}}" bindchange="change" />
+      <memory-photos id="photos" layout="gallery" person-id="{{person.id}}" record-ids="{{records}}" editable-id="{{isOwner ? event.recordId : ''}}" event-id="{{event.id}}" filtered="{{true}}" asset-ids="{{photos}}" removable="{{true}}" bindchange="photosChanged" />
+      <view class="actions edit-actions">
+        <button class="secondary" bindtap="cancel">取消</button>
+        <button class="primary" bindtap="save">保存修改</button>
+      </view>
+    </view>
+    <block wx:if="{{!shared}}">
+      <view wx:if="{{!editing && isOwner}}" class="owner-toolbar">
+        <button class="toolbar-btn" bindtap="edit">
+          <image class="toolbar-icon" src="/assets/ui/edit-ink.png" mode="aspectFit" aria-hidden="true" />
+          <text>修改</text>
+        </button>
+        <button class="toolbar-btn" bindtap="choosePhoto" disabled="{{photos.length >= 4}}">
+          <image class="toolbar-icon" src="/assets/ui/photo-ink.png" mode="aspectFit" aria-hidden="true" />
+          <text>{{photos.length >= 4 ? '照片已满' : '补充照片'}}</text>
+        </button>
+        <button class="toolbar-btn toolbar-share" bindtap="share">
+          <image class="toolbar-icon" src="/assets/ui/send-white.png" mode="aspectFit" aria-hidden="true" />
+          <text>分享</text>
+        </button>
+      </view>
+      <view wx:if="{{saveState}}" class="edit-save-state">{{saveState}}</view>
+      <view wx:if="{{voices.length}}" class="voice-list">
+        <button wx:for="{{voices}}" wx:key="id" class="voice-play-btn" data-index="{{index}}" bindtap="play">
+          <image class="toolbar-icon" src="/assets/ui/mic-ink.png" mode="aspectFit" aria-hidden="true" />
+          <text>{{playing ? '停止回听' : '回听原声'}}{{voices.length > 1 ? ' ' + (index + 1) : ''}}</text>
+        </button>
+      </view>
+      <story-comments wx:if="{{event.status === 'confirmed'}}" person-id="{{person.id}}" event-id="{{event.id}}" />
+    </block>
   </block>
 </view>

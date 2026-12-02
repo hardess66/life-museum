@@ -1,8 +1,49 @@
-<view class="page tab-page" style="{{readingStyle}}">
-  <view class="eyebrow">我的人生博物馆</view><view class="heading">安心记录，随时回看。</view>
+<view class="page mine-page" style="{{readingStyle}}">
   <view wx:if="{{error}}" class="error">{{error}}</view>
   <block wx:if="{{person}}">
-    <button class="account-card" bindtap="profile" hover-class="pressed"><view class="initial">{{initial}}</view><view class="grow"><view class="subheading">{{person.name}}</view><view class="muted">编辑人物档案</view></view><image class="ui-icon small-icon" src="/assets/ui/chevron-muted.png" mode="aspectFit" aria-hidden="true" /></button>
-    <view class="menu-group"><button class="menu-row" bindtap="records"><text>我的记录</text><image class="ui-icon small-icon" src="/assets/ui/chevron-muted.png" mode="aspectFit" aria-hidden="true" /></button><button class="menu-row" bindtap="family"><text>家人与成员</text><image class="ui-icon small-icon" src="/assets/ui/chevron-muted.png" mode="aspectFit" aria-hidden="true" /></button><button class="menu-row" bindtap="sync"><view class="grow"><view>同步与备份</view><view class="small">{{syncLabel}}</view></view><image class="ui-icon small-icon" src="/assets/ui/chevron-muted.png" mode="aspectFit" aria-hidden="true" /></button><button class="menu-row settings-entry" bindtap="settings" hover-class="pressed"><text>设置</text><image class="ui-icon small-icon" src="/assets/ui/chevron-muted.png" mode="aspectFit" aria-hidden="true" /></button></view>
+    <button class="profile-card" bindtap="profile" hover-class="pressed">
+      <view class="profile-avatar">{{initial}}</view>
+      <view class="grow">
+        <view class="profile-name">{{person.name}}</view>
+        <view class="profile-meta">已入馆 {{eventsCount}} 篇故事 · 编辑人物档案</view>
+      </view>
+      <image class="ui-icon small-icon row-arrow" src="/assets/ui/chevron-muted.png" mode="aspectFit" aria-hidden="true" />
+    </button>
+
+    <view class="menu-card">
+      <button class="menu-row" bindtap="museum" hover-class="pressed">
+        <view class="menu-icon-wrap"><image class="menu-icon" src="/assets/ui/museum-ink.png" mode="aspectFit" aria-hidden="true" /></view>
+        <text class="grow">人生博物馆</text>
+        <text wx:if="{{eventsCount}}" class="menu-value">{{eventsCount}} 篇</text>
+        <image class="ui-icon small-icon row-arrow" src="/assets/ui/chevron-muted.png" mode="aspectFit" aria-hidden="true" />
+      </button>
+      <button class="menu-row" bindtap="records" hover-class="pressed">
+        <view class="menu-icon-wrap"><image class="menu-icon" src="/assets/ui/records-ink.png" mode="aspectFit" aria-hidden="true" /></view>
+        <text class="grow">我的记录</text>
+        <text wx:if="{{recordsCount}}" class="menu-value">{{recordsCount}}</text>
+        <image class="ui-icon small-icon row-arrow" src="/assets/ui/chevron-muted.png" mode="aspectFit" aria-hidden="true" />
+      </button>
+      <button class="menu-row" bindtap="family" hover-class="pressed">
+        <view class="menu-icon-wrap"><image class="menu-icon" src="/assets/ui/family-ink.png" mode="aspectFit" aria-hidden="true" /></view>
+        <text class="grow">家人与成员</text>
+        <image class="ui-icon small-icon row-arrow" src="/assets/ui/chevron-muted.png" mode="aspectFit" aria-hidden="true" />
+      </button>
+    </view>
+
+    <view class="menu-card">
+      <button class="menu-row" bindtap="sync" hover-class="pressed">
+        <view class="menu-icon-wrap"><image class="menu-icon" src="/assets/ui/refresh-ink.png" mode="aspectFit" aria-hidden="true" /></view>
+        <view class="grow">
+          <view>同步与备份</view>
+          <view class="menu-sub">{{syncLabel}}</view>
+        </view>
+        <image class="ui-icon small-icon row-arrow" src="/assets/ui/chevron-muted.png" mode="aspectFit" aria-hidden="true" />
+      </button>
+      <button class="menu-row settings-entry" bindtap="settings" hover-class="pressed">
+        <view class="menu-icon-wrap"><image class="menu-icon" src="/assets/ui/user-ink.png" mode="aspectFit" aria-hidden="true" /></view>
+        <text class="grow">设置</text>
+        <image class="ui-icon small-icon row-arrow" src="/assets/ui/chevron-muted.png" mode="aspectFit" aria-hidden="true" />
+      </button>
+    </view>
   </block>
 </view>

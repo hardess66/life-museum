@@ -1,17 +1,17 @@
 <view class="page voice-page" style="{{readingStyle}}">
   <view wx:if="{{person}}" class="context">{{person.name}}的原声记录</view>
   <view class="heading">讲一段往事</view>
-  <view class="muted">不用赶时间，想起什么就慢慢说。</view>
+
   <view class="voice-steps" aria-label="先录音，再核对文字，最后整理故事"><text class="{{!record.audioPath ? 'current' : ''}}">1 录下原声</text><text class="step-arrow">›</text><text class="{{record.audioPath && record.originalTranscript === null ? 'current' : ''}}">2 转成文字</text><text class="step-arrow">›</text><text class="{{record && record.originalTranscript !== null ? 'current' : ''}}">3 核对整理</text></view>
   <view class="card recorder section {{recording ? 'is-recording' : ''}}">
-    <view class="mic {{recording ? 'recording' : ''}}"><image class="ui-icon large-icon" src="/assets/ui/mic-{{recording ? 'white' : 'blue'}}.png" mode="aspectFit" aria-hidden="true" /></view>
+    <view class="mic {{recording ? 'recording' : ''}}"><image class="ui-icon large-icon" src="/assets/ui/mic-{{recording ? 'white' : 'ink'}}.png" mode="aspectFit" aria-hidden="true" /></view>
     <view class="clock">{{clock}}</view>
     <view class="recorder-state">{{recording ? '正在录音' : savingAudio ? '正在保存原声…' : canRetryAudio ? '原声尚未保存，请重试' : transcribing ? '正在转成文字…' : record.audioPath ? audioLocation : starting ? '正在准备麦克风…' : authorizing ? '正在确认麦克风权限…' : '准备好了，就开始吧'}}</view>
-    <view wx:if="{{recording}}" class="recorder-help">{{seconds >= 165 ? '还剩 ' + (180 - seconds) + ' 秒，即将自动结束' : '说完后点击下方按钮，原声会先保存。'}}</view>
+    <view wx:if="{{recording}}" class="recorder-help">{{seconds >= 165 ? '还剩 ' + (180 - seconds) + ' 秒，即将自动结束' : '正在录音'}}</view>
     <view wx:elif="{{savingAudio}}" class="recorder-help">请稍候，保存完成后再离开。</view>
     <view wx:elif="{{transcribing}}" class="recorder-help">原声已保存，转好后可以修改文字。</view>
-    <view wx:elif="{{!record.audioPath && !canRetryAudio}}" class="recorder-help">每段最长 3 分钟 · 点击开始，再点结束</view>
-    <view wx:elif="{{record.audioPath && record.originalTranscript === null}}" class="recorder-help">可以先回听，也可以转成文字继续整理。</view>
+    <view wx:elif="{{!record.audioPath && !canRetryAudio}}" class="recorder-help">最长 3 分钟</view>
+
     <button wx:if="{{!record.audioPath && !recording && !canRetryAudio && !savingAudio}}" class="primary section" bindtap="begin" loading="{{starting || authorizing}}" disabled="{{starting || authorizing || !record}}">{{starting ? '准备中…' : authorizing ? '确认权限中…' : '开始录音'}}</button>
     <button wx:if="{{recording}}" class="primary section" bindtap="end">结束录音，保存原声</button>
     <button wx:if="{{canRetryAudio}}" class="primary section" bindtap="retryAudio" loading="{{savingAudio}}" disabled="{{savingAudio}}">重试保存原声</button>
@@ -19,21 +19,21 @@
     <button wx:if="{{needSettings}}" bindtap="settings">打开麦克风设置</button>
     <button wx:if="{{record.audioPath && record.originalTranscript === null}}" class="primary section" bindtap="transcribe" loading="{{transcribing}}" disabled="{{transcribing || extracting}}">{{transcribing ? '正在转成文字…' : error ? '重试转成文字' : '转成文字'}}</button>
     <view wx:if="{{record.audioPath}}" class="actions playback-actions"><button class="secondary" bindtap="play" loading="{{loadingAudio}}" disabled="{{transcribing || loadingAudio}}">{{loadingAudio ? '正在加载…' : playing ? '停止回听' : '回听原声'}}</button><button class="rerecord-button" bindtap="rerecord" disabled="{{transcribing || extracting}}">再录一段</button></view>
-    <view wx:if="{{record.audioPath && !transcribing}}" class="recorder-help">再录一段会新建记录，这段原声仍然保留。</view>
+
   </view>
   <view wx:if="{{error}}" class="error">{{error}}<button wx:if="{{!record}}" bindtap="retryInit">重试打开记录</button></view>
   <block wx:if="{{record && record.originalTranscript !== null}}">
     <view class="row between"><view class="subheading">看看，文字准确吗？</view><button class="font-switch" bindtap="chooseReadingSize">字号 Aa</button></view>
-    <view class="muted">可以直接修改，原声和最初的转写会保留。</view>
-    <text class="label">故事标题 · 选填</text><input value="{{title}}" maxlength="100" data-field="title" bindinput="edit" placeholder="给这段往事起个名字" />
-    <text class="label">你刚才讲的内容</text><textarea class="transcript" value="{{text}}" maxlength="10000" auto-height cursor-spacing="100" data-field="text" bindinput="edit" />
+
+    <text class="label">故事标题 · 选填</text><input value="{{title}}" maxlength="100" data-field="title" bindinput="edit" placeholder="给这段往事起个名字" placeholder-style="color:#8a9097" adjust-position="{{true}}" cursor-spacing="32" />
+    <text class="label">你刚才讲的内容</text><textarea class="transcript" value="{{text}}" maxlength="10000" auto-height cursor-spacing="100" data-field="text" bindinput="edit" adjust-position="{{true}}" disable-default-padding="{{true}}" />
     <view class="row between note"><text>{{saveState}}</text><text>{{count}} 字</text></view>
     <view wx:if="{{extracting}}" class="organizing-status">正在整理你的讲述…<view>本次文字已保存到本机，请稍候。</view></view>
     <view class="actions"><button bindtap="save" disabled="{{extracting}}">保存到本机</button><button class="primary" bindtap="extract" loading="{{extracting}}" disabled="{{extracting || transcribing || !count}}">{{extracting ? '正在整理…' : '整理成故事'}}</button></view>
   </block>
   <button wx:if="{{canManualOrganize}}" class="secondary section" bindtap="manualOrganize">自己整理这段故事</button>
   <button wx:if="{{record}}" class="record-detail-link" bindtap="detail" disabled="{{recording || starting || authorizing || savingAudio || transcribing || extracting}}">查看原声与文字记录 ›</button>
-  <view class="note">原声先保存到本机，联网后同步到私有云存储。点击“转成文字”才会将原声发给千问，点击“整理成故事”才会发送当前正文。</view>
+
   <view wx:if="{{showPrivacy}}" class="privacy-mask"><view class="privacy-dialog"><view class="subheading">录下声音之前</view><view class="muted">我们将使用麦克风录制你主动讲述的故事，先保存在本机，联网后同步到私有云存储。仅在你主动点击转写或整理时，才将相应的录音或正文发送给千问处理。</view><view class="link" bindtap="contract">阅读{{privacyName}}</view><button id="voice-privacy-agree" open-type="agreePrivacyAuthorization" bindagreeprivacyauthorization="agreePrivacy" class="primary">同意并继续</button><button class="section" bindtap="rejectPrivacy">暂不录音</button></view></view>
-  <delete-record wx:if="{{record}}" record-id="{{record.id}}" disabled="{{recording || starting || savingAudio || transcribing || extracting || loadingAudio}}" bindbeforedelete="beforeDeleteRecord" binddeleted="recordDeleted" />
+  <delete-record wx:if="{{record && canManageMemory}}" record-id="{{record.id}}" disabled="{{recording || starting || savingAudio || transcribing || extracting || loadingAudio}}" bindbeforedelete="beforeDeleteRecord" binddeleted="recordDeleted" />
 </view>

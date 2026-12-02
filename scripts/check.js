@@ -15,10 +15,11 @@ function walk(dir) {
 }
 sources.forEach(dir => { if (fs.existsSync(path.join(root, dir))) walk(path.join(root, dir)); });
 const app = JSON.parse(fs.readFileSync(path.join(root, 'miniprogram/app.json')));
-app.pages.forEach(p => ['.js', '.json', '.wxml', '.wxss'].forEach(ext => { if (!fs.existsSync(path.join(root, 'miniprogram', p + ext))) throw new Error('缺少页面：' + p + ext); }));
-app.tabBar.list.forEach(tab => ['iconPath', 'selectedIconPath'].forEach(k => {
+const pages = app.pages.concat((app.subPackages || []).flatMap(pkg => pkg.pages.map(p => pkg.root + '/' + p)));
+pages.forEach(p => ['.js', '.json', '.wxml', '.wxss'].forEach(ext => { if (!fs.existsSync(path.join(root, 'miniprogram', p + ext))) throw new Error('缺少页面：' + p + ext); }));
+(app.tabBar ? app.tabBar.list : []).forEach(tab => ['iconPath', 'selectedIconPath'].forEach(k => {
   const file = path.join(root, 'miniprogram', tab[k]);
   const b = fs.readFileSync(file);
   if (b.length > 40 * 1024 || b.readUInt32BE(16) > 81 || b.readUInt32BE(20) > 81) throw new Error('tabBar 图标超限');
 }));
-console.log('检查通过：' + checked + ' 个 JS/JSON 文件，' + app.pages.length + ' 个完整页面及 tabBar 资源。WXML 编译须另用微信编译器验证。');
+console.log('检查通过：' + checked + ' 个 JS/JSON 文件，' + pages.length + ' 个完整页面及已配置导航资源。WXML 编译须另用微信编译器验证。');

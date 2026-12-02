@@ -1,0 +1,15 @@
+<view class="page" style="{{readingStyle}}">
+  <view class="heading">我的提醒</view><view wx:if="{{error}}" class="error">{{error}}</view>
+  <view wx:if="{{!loaded && !error}}" class="note">正在加载…</view>
+  <view wx:if="{{event}}" class="card section">
+    <view class="subheading">{{event.title}}</view><view wx:if="{{event.question}}" class="pre section">{{event.question}}</view>
+    <view class="label">提醒我 · 北京时间</view><view class="actions"><picker mode="date" value="{{date}}" data-field="date" bindchange="change"><view class="picker-value">{{date}}</view></picker><picker mode="time" value="{{time}}" data-field="time" bindchange="change"><view class="picker-value">{{time}}</view></picker></view>
+    <button class="primary section" bindtap="inApp" disabled="{{busy}}">设置站内提醒</button>
+    <button wx:if="{{templateId}}" class="secondary section" bindtap="wechat" disabled="{{busy}}">订阅微信提醒</button>
+  </view>
+  <view wx:if="{{loaded && !reminders.length && !event}}" class="empty">暂无提醒</view>
+  <view wx:for="{{reminders}}" wx:key="id" class="card section">
+    <view class="subheading">{{item.title}}</view><view class="pre section">{{item.question}}</view><view class="note">{{item.when}} · {{item.channelLabel}} · {{item.statusLabel}}</view>
+    <view class="actions wrap"><button data-id="{{item.eventId}}" bindtap="story">继续讲述</button><button data-id="{{item.eventId}}" bindtap="reschedule" disabled="{{busy}}">改时间</button><button data-id="{{item.eventId}}" bindtap="cancel" disabled="{{busy}}">取消提醒</button></view>
+  </view>
+</view>

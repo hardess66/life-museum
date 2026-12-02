@@ -3,7 +3,7 @@ function createStore(db) {
   function adapter(client) {
     return {
       async get(collection, key) {
-        try { const result = await client.collection(PREFIX + collection).doc(key).get(); const data = result.data; if (!data || Array.isArray(data)) return Array.isArray(data) ? data[0] || null : null; const { _id, ...value } = data; return value; }
+        try { const result = await client.collection(PREFIX + collection).doc(key).get(); const row = Array.isArray(result.data) ? result.data[0] : result.data; if (!row) return null; const { _id, ...value } = row; return value; }
         catch (e) { if (/DATABASE_DOCUMENT_NOT_EXIST|DOCUMENT_NOT_FOUND|does not exist|不存在/.test(String(e.errCode || '') + ' ' + String(e.message || '')) && !/collection|集合/i.test(String(e.message || ''))) return null; throw e; }
       },
       async set(collection, key, value) { await client.collection(PREFIX + collection).doc(key).set({ data: value }); },
@@ -11,6 +11,7 @@ function createStore(db) {
     };
   }
   return Object.assign(adapter(db), {
+    async dueReminders(now, limit) { const result = await db.collection(PREFIX + 'reminders').where({ status: 'pending', dueAt: db.command.lte(now) }).orderBy('dueAt', 'asc').limit(limit).get(); return result.data.map(({ _id, ...value }) => value); },
     async all(collection, where) {
       const rows = []; let after = '';
       for (;;) {

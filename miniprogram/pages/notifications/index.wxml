@@ -1,0 +1,7 @@
+<view class="page notifications-page" style="{{readingStyle}}">
+  <view class="heading">通知</view>
+  <view wx:if="{{error}}" class="error">{{error}}<button bindtap="load" disabled="{{loading}}">重新加载</button></view>
+  <view wx:if="{{loading && !loaded}}" class="muted">正在加载…</view>
+  <view wx:elif="{{loaded && !notifications.length}}" class="empty">暂无通知</view>
+  <button wx:for="{{notifications}}" wx:key="id" class="notification" data-id="{{item.id}}" bindtap="story" disabled="{{opening}}"><view class="notification-meta"><text>{{item.kind === 'story' ? item.personName + '有新故事入馆' : item.kind === 'family' ? '家庭管理' : item.kind === 'comment' ? item.authorName + (item.eventId ? '评论了你的故事' : '送来了祝福') : item.personName + ' · 回忆提醒'}}</text><view wx:if="{{!item.read}}" class="unread"></view></view><view class="notification-title">{{item.title}}</view><view class="notification-time">{{item.when}}</view></button>
+</view>
