@@ -190,3 +190,170 @@ test('兄弟姐妹分支并排，每一条下行线标明对应子女', () => {
     assert.ok(label.y > g.byId.get('a').y && label.y < g.byId.get(id).y);
   }
 });
+
+test('方案A：乱序双系联姻自动降交叉至0并完成夫妻翻转与视角切换', () => {
+  const people = [
+    { id: 'p_wife', name: '许婉', gender: 'female', birthYear: 1992 },
+    { id: 'p_husb', name: '周辰', gender: 'male', birthYear: 1991, isSelf: true },
+    { id: 'p_h_dad', name: '周国栋', gender: 'male', birthYear: 1962 },
+    { id: 'p_h_mom', name: '吴梅', gender: 'female', birthYear: 1964 },
+    { id: 'p_w_dad', name: '许明哲', gender: 'male', birthYear: 1963 },
+    { id: 'p_w_mom', name: '郑秀华', gender: 'female', birthYear: 1965 },
+    { id: 'p_h_sis', name: '周瑶', gender: 'female', birthYear: 1995 },
+    { id: 'p_h_bil', name: '何飞', gender: 'male', birthYear: 1994 },
+    { id: 'p_w_bro', name: '许凯', gender: 'male', birthYear: 1989 },
+    { id: 'p_w_sil', name: '唐雪', gender: 'female', birthYear: 1990 },
+    { id: 'p_kid1', name: '周安安', gender: 'female', birthYear: 2020 },
+    { id: 'p_kid2', name: '周乐乐', gender: 'male', birthYear: 2023 },
+    { id: 'p_h_neph', name: '何小阳', gender: 'male', birthYear: 2022 },
+    { id: 'p_w_neph', name: '许小晨', gender: 'male', birthYear: 2018 },
+    { id: 'p_h_gfa', name: '周老太爷', gender: 'male', birthYear: 1935, deceased: true },
+    { id: 'p_w_gma', name: '郑外婆', gender: 'female', birthYear: 1938 }
+  ];
+  const edges = [
+    { id: 'e1', type: 'spouse', source: 'p_wife', target: 'p_husb' },
+    { id: 'e2', type: 'spouse', source: 'p_h_dad', target: 'p_h_mom' },
+    { id: 'e3', type: 'spouse', source: 'p_w_dad', target: 'p_w_mom' },
+    { id: 'e4', type: 'parent', source: 'p_h_dad', target: 'p_husb', kind: 'birth' },
+    { id: 'e5', type: 'parent', source: 'p_h_mom', target: 'p_husb', kind: 'birth' },
+    { id: 'e6', type: 'parent', source: 'p_w_dad', target: 'p_wife', kind: 'birth' },
+    { id: 'e7', type: 'parent', source: 'p_w_mom', target: 'p_wife', kind: 'birth' },
+    { id: 'e8', type: 'parent', source: 'p_h_dad', target: 'p_h_sis', kind: 'birth' },
+    { id: 'e9', type: 'parent', source: 'p_h_mom', target: 'p_h_sis', kind: 'birth' },
+    { id: 'e10', type: 'spouse', source: 'p_h_sis', target: 'p_h_bil' },
+    { id: 'e11', type: 'parent', source: 'p_w_dad', target: 'p_w_bro', kind: 'birth' },
+    { id: 'e12', type: 'parent', source: 'p_w_mom', target: 'p_w_bro', kind: 'birth' },
+    { id: 'e13', type: 'spouse', source: 'p_w_bro', target: 'p_w_sil' },
+    { id: 'e14', type: 'parent', source: 'p_husb', target: 'p_kid1', kind: 'birth' },
+    { id: 'e15', type: 'parent', source: 'p_wife', target: 'p_kid1', kind: 'birth' },
+    { id: 'e16', type: 'parent', source: 'p_husb', target: 'p_kid2', kind: 'birth' },
+    { id: 'e17', type: 'parent', source: 'p_wife', target: 'p_kid2', kind: 'birth' },
+    { id: 'e18', type: 'parent', source: 'p_h_sis', target: 'p_h_neph', kind: 'birth' },
+    { id: 'e19', type: 'parent', source: 'p_h_bil', target: 'p_h_neph', kind: 'birth' },
+    { id: 'e20', type: 'parent', source: 'p_w_bro', target: 'p_w_neph', kind: 'birth' },
+    { id: 'e21', type: 'parent', source: 'p_w_sil', target: 'p_w_neph', kind: 'birth' },
+    { id: 'e22', type: 'parent', source: 'p_h_gfa', target: 'p_h_dad', kind: 'birth' },
+    { id: 'e23', type: 'parent', source: 'p_w_gma', target: 'p_w_mom', kind: 'birth' }
+  ];
+
+  const gHusb = graph({ people, edges });
+  assert.equal(gHusb.algorithm, 'planA');
+  assert.equal(gHusb.crossings, 0);
+  assert.equal(gHusb.groups.length, 4);
+  assert.ok(gHusb.unions.length >= 5);
+  assert.equal(gHusb.kinshipCategory('p_w_dad').code, 'inlaw');
+  assert.equal(gHusb.kinship('p_w_dad'), '岳父');
+  assert.equal(gHusb.kinship('p_w_bro'), '大舅子/小舅子');
+
+  // Switch perspective to child: maternal grandparents become direct bloodline 外公/外婆
+  const gKid = graph({ people, edges }, { focusId: 'p_kid1' });
+  assert.equal(gKid.kinshipCategory('p_w_dad').code, 'direct');
+  assert.equal(gKid.kinship('p_w_dad'), '外公');
+  assert.equal(gKid.kinship('p_w_mom'), '外婆');
+  assert.equal(gKid.kinship('p_w_bro'), '舅舅');
+  assert.equal(gKid.kinship('p_h_gfa'), '曾祖父');
+});
+
+test('方案A：再婚链、收养与继亲按婚姻虚节点与区间着色多轨道0交叉排布', () => {
+  const people = [
+    { id: 'r_ex1', name: '李芳', gender: 'female' },
+    { id: 'r_cm', name: '陈明', gender: 'male', isSelf: true },
+    { id: 'r_wm', name: '王敏', gender: 'female' },
+    { id: 'r_ex2', name: '张伟', gender: 'male' },
+    { id: 'r_k1', name: '陈一', gender: 'male' },
+    { id: 'r_k2', name: '陈二', gender: 'female' },
+    { id: 'r_k3', name: '陈三', gender: 'male' },
+    { id: 'r_k4', name: '张小宇', gender: 'male' }
+  ];
+  const edges = [
+    { id: 're7', type: 'spouse', source: 'r_ex1', target: 'r_cm' },
+    { id: 're8', type: 'spouse', source: 'r_cm', target: 'r_wm' },
+    { id: 're9', type: 'spouse', source: 'r_wm', target: 'r_ex2' },
+    { id: 're10', type: 'parent', source: 'r_ex1', target: 'r_k1', kind: 'birth' },
+    { id: 're11', type: 'parent', source: 'r_cm', target: 'r_k1', kind: 'birth' },
+    { id: 're12', type: 'parent', source: 'r_cm', target: 'r_k2', kind: 'birth' },
+    { id: 're13', type: 'parent', source: 'r_wm', target: 'r_k2', kind: 'birth' },
+    { id: 're14', type: 'parent', source: 'r_cm', target: 'r_k3', kind: 'adoptive' },
+    { id: 're15', type: 'parent', source: 'r_wm', target: 'r_k3', kind: 'adoptive' },
+    { id: 're16', type: 'parent', source: 'r_wm', target: 'r_k4', kind: 'birth' },
+    { id: 're17', type: 'parent', source: 'r_ex2', target: 'r_k4', kind: 'birth' },
+    { id: 're18', type: 'parent', source: 'r_cm', target: 'r_k4', kind: 'step' },
+    { id: 're19', type: 'parent', source: 'r_wm', target: 'r_k4', kind: 'step' }
+  ];
+  const g = graph({ people, edges });
+  assert.equal(g.crossings, 0);
+  assert.ok(g.trackCount >= 2);
+  assert.ok(g.lines.some((l) => l.styleType === 'dashed'));
+  assert.ok(g.lines.some((l) => l.styleType === 'dotted'));
+  // Multi-marriage chain keeps 陈明 & 王敏 adjacent in the center between ex-spouses
+  const xs = ['r_ex1', 'r_cm', 'r_wm', 'r_ex2'].map((id) => g.byId.get(id).x);
+  assert.ok(
+    (xs[0] < xs[1] && xs[1] < xs[2] && xs[2] < xs[3]) ||
+      (xs[0] > xs[1] && xs[1] > xs[2] && xs[2] > xs[3])
+  );
+});
+
+test('方案A：实体对齐邻域传播 + 1对1匹配 + 带权BFS辈分偏移与冲突环诊断', () => {
+  const { computeEntityResolution, checkGenerationConsistency } = require('../cloudfunctions/lifeMuseum/familyMerges');
+
+  const left = [
+    { id: 'a_dad', name: '林志远', gender: 'male', year: 1966, claimedBy: '' },
+    { id: 'a_groom', name: '林宇', gender: 'male', year: 1994, claimedBy: 'wx_linyu' },
+    { id: 'a_bride_stub', name: '苏晴', gender: 'female', year: 1995, claimedBy: '' },
+    { id: 'a_kid', name: '林小宝', gender: 'male', year: 2022, claimedBy: '' }
+  ];
+  const edgesA = [
+    { id: 'ae1', type: 'parent', source: 'a_dad', target: 'a_groom' },
+    { id: 'ae2', type: 'spouse', source: 'a_groom', target: 'a_bride_stub' },
+    { id: 'ae3', type: 'parent', source: 'a_groom', target: 'a_kid' },
+    { id: 'ae4', type: 'parent', source: 'a_bride_stub', target: 'a_kid' }
+  ];
+  const right = [
+    { id: 'b_dad', name: '苏大海', gender: 'male', year: 1965, claimedBy: '' },
+    { id: 'b_bride', name: '苏晴', gender: 'female', year: 1995, claimedBy: 'wx_suqing' },
+    { id: 'b_groom_stub', name: '林宇', gender: 'male', year: 1994, claimedBy: 'wx_linyu' },
+    { id: 'b_kid_stub', name: '林小宝', gender: 'male', year: 2022, claimedBy: '' }
+  ];
+  const edgesB = [
+    { id: 'be1', type: 'parent', source: 'b_dad', target: 'b_bride' },
+    { id: 'be2', type: 'spouse', source: 'b_bride', target: 'b_groom_stub' },
+    { id: 'be3', type: 'parent', source: 'b_bride', target: 'b_kid_stub' },
+    { id: 'be4', type: 'parent', source: 'b_groom_stub', target: 'b_kid_stub' }
+  ];
+
+  const matches = computeEntityResolution(left, right, edgesA, edgesB);
+  assert.equal(matches.length, 3);
+  const brideMatch = matches.find((m) => m.bId === 'b_bride');
+  assert.equal(brideMatch.aId, 'a_bride_stub');
+  assert.ok(brideMatch.reasons.some((r) => r.includes('邻域传播')));
+  assert.equal(matches.find((m) => m.bId === 'b_groom_stub').aId, 'a_groom');
+  assert.equal(matches.find((m) => m.bId === 'b_kid_stub').aId, 'a_kid');
+
+  // Contradictory cross-generation edge triggers cycle reconstruction
+  const conflictEdges = [
+    { id: 'ce1', type: 'parent', source: 'gp', target: 'dad' },
+    { id: 'ce2', type: 'parent', source: 'dad', target: 'son' },
+    { id: 'ce3', type: 'spouse', source: 'son', target: 'wife' },
+    { id: 'ce4', type: 'parent', source: 'wdad', target: 'wife' },
+    { id: 'ce_bad', type: 'spouse', source: 'gp', target: 'wdad' }
+  ];
+  const names = new Map([
+    ['gp', '赵爷爷'],
+    ['dad', '赵爸爸'],
+    ['son', '赵明'],
+    ['wife', '钱红'],
+    ['wdad', '钱岳父']
+  ]);
+  const check = checkGenerationConsistency(conflictEdges, names);
+  assert.equal(check.conflicts.length, 1);
+  assert.ok(check.conflicts[0].cycleNames.includes('赵爷爷'));
+  assert.ok(check.conflicts[0].cycleNames.includes('钱岳父'));
+
+  // graph() also flags conflict gracefully without crashing layout
+  const gConflict = graph({
+    people: [...names.entries()].map(([id, name]) => ({ id, name })),
+    edges: conflictEdges
+  });
+  assert.equal(gConflict.conflicts.length, 1);
+  assert.equal(gConflict.nodes.length, 5);
+});

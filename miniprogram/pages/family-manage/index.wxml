@@ -86,7 +86,8 @@
 
           <block wx:if="{{userId === merge.adminA}}">
             <picker wx:for="{{matches}}" wx:key="id" range="{{matchOptions}}" range-key="name" value="{{item.choice}}" data-index="{{index}}" bindchange="match">
-              <view>{{item.name}} · {{matchOptions[item.choice].name}}</view>
+              <view>{{item.name}} · {{matchOptions[item.choice].name}}<text wx:if="{{item.matchScore && item.choice}}" class="pill">{{item.matchScore}}分</text></view>
+              <view wx:if="{{item.matchReasonText && item.choice}}" class="muted small">{{item.matchReasonText}}</view>
             </picker>
           </block>
 
@@ -95,6 +96,7 @@
             <view wx:if="{{mergePreview.conflicts.length}}" class="error">
               <view wx:for="{{mergePreview.conflicts}}" wx:key="message">{{item.message}}</view>
             </view>
+            <view wx:elif="{{mergePreview.generationDelta !== null && mergePreview.generationDelta !== undefined}}" class="small">辈分自动对齐：对方分支偏移 {{mergePreview.generationDelta > 0 ? '+' + mergePreview.generationDelta : mergePreview.generationDelta}} 代（0 冲突）</view>
             <view class="small">将合为同一档案（{{mergePreview.mergedPeople.length}} 对）：</view>
             <view wx:for="{{mergePreview.mergedPeople}}" wx:key="b" class="muted small">· {{item.leftName}} 合并 {{item.rightName}}（共 {{item.combinedStories}} 篇故事）</view>
             <view class="small section">保留独立的未配对分支：发起方 {{mergePreview.unpairedLeft.length}} 位 · 对方 {{mergePreview.unpairedRight.length}} 位</view>

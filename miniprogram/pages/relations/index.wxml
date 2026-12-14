@@ -13,7 +13,11 @@
   </scroll-view>
 
   <view wx:if="{{partnerTreeMeta && activePartnerLinkId}}" class="card partner-note">
-    <view class="small">夫妻中轴联结：{{partnerTreeMeta.familyAName}} ↔ {{partnerTreeMeta.familyBName}}（各自独立管理家庭空间{{partnerTreeMeta.sharedChildrenCount ? ' · 已合并显示 ' + partnerTreeMeta.sharedChildrenCount + ' 位共同子女' : ''}}）</view>
+    <view class="small">{{partnerTreeMeta.familyAName}} ↔ {{partnerTreeMeta.familyBName}}{{partnerTreeMeta.sharedChildrenCount ? ' · 共同子女 ' + partnerTreeMeta.sharedChildrenCount + ' 位' : ''}}</view>
+  </view>
+
+  <view wx:if="{{conflicts.length}}" class="error">
+    <view>检测到辈分冲突：{{conflicts[0].summary}}</view>
   </view>
 
   <view class="legend-bar">
@@ -21,39 +25,64 @@
     <view class="legend-item"><view class="legend-dot dot-collateral"></view><text>旁系血亲</text></view>
     <view class="legend-item"><view class="legend-dot dot-spouse"></view><text>配偶</text></view>
     <view class="legend-item"><view class="legend-dot dot-inlaw"></view><text>姻亲</text></view>
+    <view class="legend-item"><view class="legend-line line-birth"></view><text>亲生</text></view>
+    <view class="legend-item"><view class="legend-line line-adoptive"></view><text>收养</text></view>
+    <view class="legend-item"><view class="legend-line line-step"></view><text>继亲</text></view>
+    <view class="legend-item"><view class="legend-diamond"></view><text>婚姻节点</text></view>
   </view>
 
-  <view wx:if="{{focusName}}" class="focus-bar">
-    <text class="small muted">当前视角：{{focusName}}{{focusIsSelf ? '（本人）' : ''}}</text>
-    <button wx:if="{{!focusIsSelf}}" class="secondary mini-btn" bindtap="resetFocus">回到本人视角</button>
+  <view wx:if="{{view === 'tree' && groups.length}}" class="stage-bar">
+    <view class="focus-info">
+      <text wx:if="{{focusName}}" class="focus-pill">视角：{{focusName}}</text>
+      <text wx:if="{{focusName}}" class="kin-summary">直系 {{kinCounts.direct}} · 旁系 {{kinCounts.collateral}} · 姻亲 {{kinCounts.inlaw}}</text>
+      <button wx:if="{{focusName && !focusIsSelf}}" class="secondary mini-btn" bindtap="resetFocus">回本人</button>
+    </view>
+    <view class="zoom-bar">
+      <button class="secondary zoom-btn" data-dir="-1" bindtap="zoomStep">−</button>
+      <text class="zoom-readout">{{zoomPct}}%</text>
+      <button class="secondary zoom-btn" data-dir="1" bindtap="zoomStep">+</button>
+      <button class="secondary mini-btn" bindtap="centerOnFocus">居中</button>
+    </view>
   </view>
 
   <view wx:if="{{error && !selectedId}}" class="error">{{error}}<button bindtap="onShow">重试</button></view>
 
-  <view wx:if="{{view === 'tree' && groups.length}}" class="tree-frame" style="height:{{height}}px">
+  <view wx:if="{{view === 'tree' && groups.length}}" class="tree-frame" style="height:{{stageHeight}}px">
     <canvas wx:if="{{useCanvas}}" type="2d" id="tree-canvas" class="tree-canvas"></canvas>
     <scroll-view id="tree-scroll" class="tree-scroll" scroll-x scroll-y scroll-left="{{scrollX}}" scroll-top="{{scrollY}}" bindscroll="scrolled" bindtap="canvasTap">
-      <view class="stage" style="width:{{width}}px;height:{{height}}px">
-        <block wx:if="{{!useCanvas}}">
-          <view wx:for="{{lines}}" wx:key="id" class="branch {{item.dashed ? 'branch-dashed' : ''}}" style="left:{{item.left}}px;top:{{item.top}}px;width:{{item.width}}px;height:{{item.height}}px"></view>
-          <view wx:for="{{labels}}" wx:key="id" class="relation-label" style="left:{{item.x}}px;top:{{item.y}}px">{{item.text}}</view>
-          <button wx:for="{{nodes}}" wx:key="id" class="node kin-{{item.kinCategory}} {{item.isFocus ? 'is-focus' : ''}} {{item.deceased ? 'deceased' : ''}}" style="left:{{item.x}}px;top:{{item.y}}px" data-id="{{item.id}}" catchtap="select">
-            <image wx:if="{{item.avatar}}" class="avatar" src="{{item.avatar}}" mode="aspectFill"/><view wx:else class="avatar">{{item.initial}}</view>
-            <view class="name">{{item.name}}</view>
-            <view class="node-tags">
-              <text wx:if="{{item.kin && !item.isFocus}}" class="kin">{{item.kin}}</text>
-              <text wx:if="{{item.isFocus}}" class="pill">{{item.isSelf ? '本人' : '当前视角'}}</text>
-              <text wx:if="{{item.deceased}}" class="pill">故</text>
+      <view class="stage-box" style="width:{{stageWidth}}px;height:{{stageHeight}}px">
+        <view class="stage" style="width:{{width}}px;height:{{height}}px;transform:scale({{zoom}});transform-origin:0 0">
+          <block wx:if="{{!useCanvas}}">
+            <view wx:for="{{guides}}" wx:key="level" class="gen-guide" style="top:{{item.y}}px">
+              <text class="gen-pill">{{item.label}}</text>
+              <view class="gen-line"></view>
             </view>
-            <view wx:if="{{item.familyTag && activePartnerLinkId}}" class="family-tag">{{item.familyTag}}</view>
-          </button>
-        </block>
+            <view wx:for="{{lines}}" wx:key="id" class="branch" style="{{item.inlineStyle}}"></view>
+            <view wx:for="{{unions}}" wx:key="id" class="union-diamond {{item.isMarried ? 'married' : ''}}" style="left:{{item.x}}px;top:{{item.y}}px"></view>
+            <view wx:for="{{labels}}" wx:key="id" class="relation-label" style="left:{{item.x}}px;top:{{item.y}}px">{{item.text}}</view>
+            <button wx:for="{{nodes}}" wx:key="id" class="node-card kin-{{item.kinCategory}} {{item.isFocus ? 'is-focus' : ''}} {{item.deceased ? 'deceased' : ''}} {{item.placeholder ? 'is-placeholder' : ''}} {{item.isConflict ? 'is-conflict' : ''}}" style="left:{{item.x}}px;top:{{item.y}}px" data-id="{{item.id}}" catchtap="select">
+              <view class="node-accent"></view>
+              <view class="node-head">
+                <image wx:if="{{item.avatar}}" class="avatar-sm" src="{{item.avatar}}" mode="aspectFill"/>
+                <view wx:else class="avatar-sm">{{item.initial}}</view>
+                <view class="node-name">{{item.name}}<text wx:if="{{item.deceased}}" class="deceased-tag">·故</text></view>
+              </view>
+              <view class="node-badge-row">
+                <text wx:if="{{item.isFocus}}" class="node-badge focus-badge">{{item.isSelf ? '本人' : '当前视角'}}</text>
+                <text wx:elif="{{item.kin}}" class="node-badge">{{item.kin}}</text>
+                <text wx:elif="{{item.familyTag && activePartnerLinkId}}" class="node-badge">{{item.familyTag}}</text>
+                <text wx:else class="node-badge muted-badge">{{item.placeholder ? '待补' : '家人'}}</text>
+              </view>
+              <view wx:if="{{item.familyTag && activePartnerLinkId && (item.kin || item.isFocus)}}" class="family-tag">{{item.familyTag}}</view>
+            </button>
+          </block>
+        </view>
       </view>
     </scroll-view>
   </view>
 
-  <button wx:if="{{view === 'tree' && !activePartnerLinkId && (hiddenBranchCount > 0 || expandAll)}}" class="secondary section" bindtap="toggleExpandAll">
-    {{expandAll ? '收起旁支，仅看核心亲属' : '展开兄弟姐妹及更远亲属（另有 ' + hiddenBranchCount + ' 位）'}}
+  <button wx:if="{{view === 'tree' && !activePartnerLinkId && (hiddenBranchCount > 0 || (expandAll && groups.length && personCount > 3))}}" class="secondary section" bindtap="toggleExpandAll">
+    {{expandAll ? '仅看核心亲属' : '展开全族谱（另有 ' + hiddenBranchCount + ' 位）'}}
   </button>
 
   <block wx:elif="{{view === 'list'}}">
@@ -96,6 +125,7 @@
   <scroll-view wx:if="{{selectedId}}" class="sheet" scroll-y>
     <view class="toolbar"><view class="subheading">{{selected.name}}</view><button bindtap="close">关闭</button></view>
     <view class="row wrap sheet-meta">
+      <text wx:if="{{selected.generation}}" class="pill">第 {{selected.generation}} 代</text>
       <text wx:if="{{selected.kin}}" class="pill">{{selected.kin}}</text>
       <text wx:if="{{selected.kinCategoryLabel}}" class="pill cat-pill-{{selected.kinCategory}}">{{selected.kinCategoryLabel}}</text>
       <text wx:if="{{selected.deceased}}" class="pill">追思纪念</text>
@@ -111,7 +141,7 @@
       <button class="primary" bindtap="save" loading="{{busy}}" disabled="{{busy}}">保存关系</button>
     </view>
     <view wx:else class="stack">
-      <button wx:if="{{!selected.placeholder && !selected.isFocus}}" class="secondary" bindtap="setFocusPerson">以 {{selected.name}} 为视角查看称谓</button>
+      <button wx:if="{{!selected.placeholder && !selected.isFocus}}" class="secondary" bindtap="setFocusPerson">以 {{selected.name}} 为视角查看</button>
       <button wx:if="{{selected.inOwnFamily && !selected.placeholder && selected.permission !== 'none'}}" data-page="museum" bindtap="openSelected">{{selected.deceased ? '进入追思纪念馆' : '看' + selected.name + '的故事'}}</button>
       <button wx:if="{{selected.inOwnFamily && selected.deceased && selected.permission !== 'none'}}" data-page="memorials" bindtap="openSelected">查看纪念文集</button>
       <button wx:if="{{selected.inOwnFamily && selected.canInvite}}" bindtap="invite">邀请本人加入</button>

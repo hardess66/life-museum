@@ -111,6 +111,7 @@ Page(
         matchOptions: options,
         matches: (j.right || []).map((p) => ({
           ...p,
+          matchReasonText: Array.isArray(p.matchReasons) ? p.matchReasons.join(' · ') : '',
           choice: Math.max(
             0,
             options.findIndex((k) => k.id === p.recommended)

@@ -2,10 +2,12 @@ const { readablePage } = require('../../services/reading');
 const { openPage } = require('../../utils/navigation');
 const { modal } = require('../../utils/page');
 const { options, kinds, kindValues } = require('../../services/relationshipOptions');
-const { graph } = require('../../services/relationshipGraph');
+const { graph, NODE_W, NODE_H } = require('../../services/relationshipGraph');
 const account = require('../../services/account');
 const cloud = require('../../services/cloudClient');
 const haptics = require('../../utils/haptics');
+
+const ZOOM_STEPS = [0.75, 0.9, 1, 1.15, 1.3];
 
 Page(
   readablePage({
@@ -21,11 +23,21 @@ Page(
       focusId: '',
       focusName: '',
       focusIsSelf: true,
-      expandAll: false,
+      kinCounts: { direct: 0, collateral: 0, spouse: 0, inlaw: 0 },
+      expandAll: true,
       hiddenBranchCount: 0,
       partnerLinks: [],
       activePartnerLinkId: '',
       partnerTreeMeta: null,
+      conflicts: [],
+      zoom: 1,
+      zoomPct: 100,
+      stageWidth: 340,
+      stageHeight: 220,
+      scrollX: 0,
+      scrollY: 0,
+      guides: [],
+      unions: [],
       showQuickMenu: false,
       selectedId: '',
       busy: false,
@@ -39,11 +51,11 @@ Page(
         wx.reLaunch({ url: '/pages/login/index' });
         return;
       }
-      this.render();
+      this.render(true);
       try {
         await account.refresh();
         await this.loadPartnerLinks();
-        this.render();
+        this.render(true);
       } catch (e) {
         this.setData({ error: e.message });
       }
@@ -85,21 +97,21 @@ Page(
       if (!linkId) {
         this._partnerTree = null;
         this.setData({ activePartnerLinkId: '', partnerTreeMeta: null, selectedId: '', focusId: '' });
-        this.render();
+        this.render(true);
         return;
       }
       this.setData({ busy: true, error: '' });
       try {
         await this.fetchPartnerTree(this.data.familyId, linkId);
         this.setData({ activePartnerLinkId: linkId, selectedId: '', focusId: '', expandAll: true });
-        this.render();
+        this.render(true);
       } catch (err) {
         this.setData({ error: err.message });
       } finally {
         this.setData({ busy: false });
       }
     },
-    render() {
+    render(shouldCenter = false) {
       const session = account.snapshot();
       if (!session) return;
       const f =
@@ -124,7 +136,20 @@ Page(
           ...r,
           description: (all.get(r.source) || {}).name + '是' + (all.get(r.target) || {}).name + '的' + r.label
         }));
+      const conflicts = (g.conflicts || []).map((c, i) => ({
+        id: (c.edge && c.edge.id) || 'c_' + i,
+        summary: (c.cycleNames || []).join(' → ')
+      }));
+      const zoom = this.data.zoom || 1;
+      const stageWidth = Math.max(320, Math.ceil(g.width * zoom));
+      const stageHeight = Math.max(180, Math.ceil(g.height * zoom));
       const useCanvas = g.nodes.length > 60;
+      const lines = useCanvas
+        ? []
+        : g.lines.map((l) => ({
+            ...l,
+            inlineStyle: this.lineStyle(l)
+          }));
       this.setData(
         {
           families: session.families,
@@ -136,38 +161,88 @@ Page(
           focusId: g.focusId || '',
           focusName: focusNode ? focusNode.name : '',
           focusIsSelf: !focusNode || !!focusNode.isSelf,
+          kinCounts: g.kinCounts || { direct: 0, collateral: 0, spouse: 0, inlaw: 0 },
           hiddenBranchCount: g.hiddenBranchCount || 0,
+          conflicts,
           useCanvas,
           width: g.width,
           height: g.height,
+          stageWidth,
+          stageHeight,
+          guides: useCanvas ? [] : g.guides,
+          unions: useCanvas ? [] : g.unions,
           nodes: useCanvas ? [] : g.nodes,
-          lines: useCanvas ? [] : g.lines,
-          labels: g.labels,
+          lines,
+          labels: useCanvas ? [] : g.labels,
           groups: g.groups,
           other,
           personCount: sourceFamily.people.length,
           storyCount: f.people.reduce((n, p) => n + (p.nodeCount || 0), 0),
           error: ''
         },
-        () => this.initCanvas()
+        () => {
+          this.initCanvas();
+          if (shouldCenter) this.centerOnFocus();
+        }
       );
       if (this.data.selectedId) this.showPerson(this.data.selectedId);
+    },
+    lineStyle(l) {
+      const pos = 'left:' + l.left + 'px;top:' + l.top + 'px;width:' + l.width + 'px;height:' + l.height + 'px;';
+      if (l.styleType === 'solid') return pos + 'background:' + l.color + ';';
+      const style = l.styleType === 'dotted' ? 'dotted' : 'dashed';
+      if (l.orientation === 'h') return pos + 'background:transparent;border-top:2px ' + style + ' ' + l.color + ';';
+      return pos + 'background:transparent;border-left:2px ' + style + ' ' + l.color + ';';
+    },
+    zoomStep(e) {
+      const dir = Number(e.currentTarget.dataset.dir || 0);
+      const idx = ZOOM_STEPS.findIndex((z) => Math.abs(z - this.data.zoom) < 0.01);
+      const curIdx = idx >= 0 ? idx : 2;
+      const nextIdx = Math.max(0, Math.min(ZOOM_STEPS.length - 1, curIdx + dir));
+      const nextZoom = ZOOM_STEPS[nextIdx];
+      if (nextZoom === this.data.zoom) return;
+      haptics.tap();
+      const g = this._graph;
+      const stageWidth = g ? Math.max(320, Math.ceil(g.width * nextZoom)) : this.data.stageWidth;
+      const stageHeight = g ? Math.max(180, Math.ceil(g.height * nextZoom)) : this.data.stageHeight;
+      this.setData({ zoom: nextZoom, zoomPct: Math.round(nextZoom * 100), stageWidth, stageHeight }, () => {
+        this.paint();
+        this.centerOnFocus();
+      });
+    },
+    centerOnFocus() {
+      if (this.data.view !== 'tree' || !this._graph || !this._graph.nodes.length) return;
+      const g = this._graph;
+      const target = (g.focusId && g.byId.get(g.focusId)) || g.nodes[0];
+      if (!target || target.x === undefined) return;
+      wx.createSelectorQuery()
+        .in(this)
+        .select('#tree-scroll')
+        .boundingClientRect((rect) => {
+          if (!rect) return;
+          const zoom = this.data.zoom || 1;
+          const scrollX = Math.max(0, Math.round(target.x * zoom - rect.width / 2));
+          const scrollY = Math.max(0, Math.round(target.y * zoom - rect.height / 2));
+          this._offset = { x: scrollX, y: scrollY };
+          this.setData({ scrollX, scrollY }, () => this.paint());
+        })
+        .exec();
     },
     toggleExpandAll() {
       haptics.tap();
       this.setData({ expandAll: !this.data.expandAll });
-      this.render();
+      this.render(true);
     },
     setFocusPerson() {
       if (!this.data.selectedId) return;
       haptics.tap();
       this.setData({ focusId: this.data.selectedId, selectedId: '', editing: false });
-      this.render();
+      this.render(true);
     },
     resetFocus() {
       haptics.tap();
       this.setData({ focusId: '' });
-      this.render();
+      this.render(true);
     },
     openPartnerManage() {
       openPage(this, { url: '/pages/family-manage/index?familyId=' + this.data.familyId });
@@ -185,7 +260,7 @@ Page(
         scrollX: 0,
         scrollY: 0
       });
-      this.loadPartnerLinks().then(() => this.render());
+      this.loadPartnerLinks().then(() => this.render(true));
     },
     toggleView() {
       this._offset = { x: 0, y: 0 };
@@ -217,6 +292,7 @@ Page(
           ...p,
           kin: g.kinship(id),
           kinCategoryLabel: cat.label,
+          generation: typeof p.level === 'number' ? p.level + 1 : 0,
           permission: member.permission,
           claimed: !!member.claimed,
           inOwnFamily: this._family.people.some((n) => n.id === id),
@@ -356,7 +432,7 @@ Page(
       this.setData({ busy: true, error: '' });
       try {
         await account.setRelation({ familyId: this.data.familyId, ...input });
-        this.render();
+        this.render(false);
       } catch (e) {
         this.setData({ error: e.message });
       } finally {
@@ -394,46 +470,121 @@ Page(
     paint() {
       const ctx = this._ctx,
         b = this._bounds;
-      if (!ctx || !b || this.data.view !== 'tree' || !this.data.useCanvas) return;
+      if (!ctx || !b || this.data.view !== 'tree' || !this.data.useCanvas || !this._graph) return;
+      const g = this._graph;
+      const zoom = this.data.zoom || 1;
       const { x, y } = this._offset || { x: 0, y: 0 };
       ctx.clearRect(0, 0, b.width, b.height);
       ctx.save();
       ctx.translate(-x, -y);
-      ctx.strokeStyle = b.borderTopColor;
-      for (const line of this._graph.lines) {
+      ctx.scale(zoom, zoom);
+
+      // 1. Generation guides
+      ctx.lineWidth = 1;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      for (const guide of g.guides || []) {
+        ctx.save();
+        ctx.strokeStyle = '#dde1e6';
+        ctx.setLineDash([4, 5]);
         ctx.beginPath();
-        ctx.setLineDash(line.dashed ? [4, 4] : []);
+        ctx.moveTo(64, guide.y);
+        ctx.lineTo(g.width - 12, guide.y);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = '#ffffff';
+        ctx.strokeStyle = '#e1e5ea';
+        this.roundRect(ctx, 8, guide.y - 11, 52, 22, 6);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#575f69';
+        ctx.font = '11px sans-serif';
+        ctx.fillText(guide.label, 34, guide.y);
+        ctx.restore();
+      }
+
+      // 2. Interval-colored orthogonal bus tracks & spouse bars
+      ctx.lineWidth = 2;
+      for (const line of g.lines) {
+        ctx.strokeStyle = line.color || b.borderTopColor;
+        ctx.setLineDash(line.styleType === 'dotted' ? [2, 3] : line.styleType === 'dashed' ? [5, 4] : []);
+        ctx.beginPath();
         ctx.moveTo(line.x1, line.y1);
         ctx.lineTo(line.x2, line.y2);
         ctx.stroke();
       }
       ctx.setLineDash([]);
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      const size = this.data.readingSize || 20;
-      for (const label of this._graph.labels) {
-        ctx.font = size - 6 + 'px sans-serif';
-        const labelWidth = ctx.measureText(label.text).width + 8;
-        ctx.fillStyle = b.backgroundColor;
-        ctx.fillRect(label.x - labelWidth / 2, label.y - 12, labelWidth, 24);
-        ctx.fillStyle = b.color;
-        ctx.fillText(label.text, label.x, label.y);
-      }
-      const catColor = { direct: '#252b32', collateral: '#426653', spouse: '#8c4b47', inlaw: '#785321', self: '#252b32', other: '#8a9097' };
-      for (const p of this._graph.nodes) {
-        if (p.x < x - 58 || p.x > x + b.width + 58 || p.y < y - 60 || p.y > y + b.height + 30) continue;
-        ctx.fillStyle = p.deceased ? b.borderTopColor : b.outlineColor;
-        ctx.strokeStyle = catColor[p.kinCategory] || b.borderTopColor;
-        ctx.lineWidth = p.isFocus ? 2.5 : 1.5;
+
+      // 3. Union diamond markers
+      for (const u of g.unions || []) {
+        ctx.save();
+        ctx.fillStyle = u.isMarried ? '#252b32' : '#575f69';
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.5;
         ctx.beginPath();
-        ctx.arc(p.x, p.y, 23, 0, Math.PI * 2);
+        ctx.moveTo(u.x, u.y - 5);
+        ctx.lineTo(u.x + 5, u.y);
+        ctx.lineTo(u.x, u.y + 5);
+        ctx.lineTo(u.x - 5, u.y);
+        ctx.closePath();
         ctx.fill();
         ctx.stroke();
-        ctx.fillStyle = b.color;
-        ctx.font = size + 'px sans-serif';
+        ctx.restore();
+      }
+
+      // 4. Relation labels
+      for (const label of g.labels) {
+        ctx.font = '11px sans-serif';
+        const labelWidth = ctx.measureText(label.text).width + 10;
+        ctx.fillStyle = b.backgroundColor;
+        ctx.fillRect(label.x - labelWidth / 2, label.y - 9, labelWidth, 18);
+        ctx.fillStyle = '#575f69';
+        ctx.fillText(label.text, label.x, label.y);
+      }
+
+      // 5. Card-style person nodes (Plan A adapted to light editorial style)
+      const catColor = {
+        direct: '#252b32',
+        collateral: '#426653',
+        spouse: '#8c4b47',
+        inlaw: '#785321',
+        self: '#252b32',
+        other: '#8a9097'
+      };
+      const halfW = NODE_W / 2;
+      const halfH = NODE_H / 2;
+      const vx0 = x / zoom - halfW - 12;
+      const vx1 = (x + b.width) / zoom + halfW + 12;
+      const vy0 = y / zoom - halfH - 12;
+      const vy1 = (y + b.height) / zoom + halfH + 12;
+
+      for (const p of g.nodes) {
+        if (p.x < vx0 || p.x > vx1 || p.y < vy0 || p.y > vy1) continue;
+        const accent = p.isConflict ? '#a33c37' : catColor[p.kinCategory] || '#c5cbd2';
+        const x0 = p.x - halfW;
+        const y0 = p.y - halfH;
+
+        ctx.save();
+        ctx.fillStyle = p.deceased ? '#f2f3f5' : '#ffffff';
+        ctx.strokeStyle = p.placeholder ? '#c5cbd2' : accent;
+        ctx.lineWidth = p.isFocus || p.isConflict ? 2 : 1.25;
+        if (p.placeholder) ctx.setLineDash([4, 3]);
+        this.roundRect(ctx, x0, y0, NODE_W, NODE_H, 12);
+        ctx.fill();
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Top accent strip
+        ctx.fillStyle = accent;
+        ctx.globalAlpha = p.placeholder ? 0.35 : 0.9;
+        this.roundRect(ctx, x0 + 14, y0, NODE_W - 28, 3, 1.5);
+        ctx.fill();
+        ctx.globalAlpha = 1;
+
+        // Small circular avatar / initial + Name row
         if (p.avatar && !this._avatars.has(p.avatar)) {
-          const image = this._canvasNode.createImage(),
-            cache = this._avatars;
+          const image = this._canvasNode.createImage();
+          const cache = this._avatars;
           cache.set(p.avatar, null);
           image.onload = () => {
             cache.set(p.avatar, image);
@@ -441,32 +592,62 @@ Page(
           };
           image.src = p.avatar;
         }
-        const avatar = this._avatars.get(p.avatar);
+        const avatar = p.avatar ? this._avatars.get(p.avatar) : null;
+        const avatarCx = x0 + 18;
+        const avatarCy = y0 + 23;
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(avatarCx, avatarCy, 10, 0, Math.PI * 2);
         if (avatar) {
-          ctx.save();
-          ctx.beginPath();
-          ctx.arc(p.x, p.y, 22, 0, Math.PI * 2);
           ctx.clip();
-          ctx.globalAlpha = p.deceased ? 0.55 : 1;
-          ctx.drawImage(avatar, p.x - 22, p.y - 22, 44, 44);
-          ctx.restore();
-        } else ctx.fillText(p.initial, p.x, p.y);
-        ctx.fillStyle = b.backgroundColor;
-        ctx.fillRect(p.x - 54, p.y + 24, 108, p.isSelf || p.kin || p.deceased ? 46 : 28);
-        ctx.fillStyle = b.color;
-        ctx.font = size - 4 + 'px sans-serif';
-        ctx.fillText(p.name, p.x, p.y + 38, 108);
-        if (p.isSelf || p.kin || p.deceased)
-          ctx.fillText(
-            [p.kin || (p.isSelf ? '本人' : ''), p.deceased ? '故' : ''].filter(Boolean).join(' '),
-            p.x,
-            p.y + 58
-          );
+          ctx.globalAlpha = p.deceased ? 0.6 : 1;
+          ctx.drawImage(avatar, avatarCx - 10, avatarCy - 10, 20, 20);
+        } else {
+          ctx.fillStyle = '#e9edf2';
+          ctx.fill();
+          ctx.fillStyle = p.deceased ? '#626a73' : '#262b31';
+          ctx.font = '600 10px sans-serif';
+          ctx.fillText(p.initial || '', avatarCx, avatarCy);
+        }
+        ctx.restore();
+
+        // Name
+        ctx.fillStyle = p.deceased ? '#626a73' : '#262b31';
+        ctx.font = '600 13px sans-serif';
+        ctx.textAlign = 'left';
+        const title = p.name + (p.deceased ? '·故' : '');
+        ctx.fillText(title.length > 5 ? title.slice(0, 4) + '…' : title, x0 + 32, y0 + 23, NODE_W - 38);
+        ctx.textAlign = 'center';
+
+        // Kinship badge
+        const badgeText = p.isFocus ? (p.isSelf ? '本人' : '当前视角') : p.kin || p.familyTag || '';
+        if (badgeText) {
+          ctx.fillStyle = p.isFocus ? '#252b32' : '#f2f4f7';
+          this.roundRect(ctx, x0 + 8, y0 + 40, NODE_W - 16, 20, 6);
+          ctx.fill();
+          ctx.fillStyle = p.isFocus ? '#ffffff' : accent;
+          ctx.font = '11px sans-serif';
+          ctx.fillText(badgeText.length > 7 ? badgeText.slice(0, 6) + '…' : badgeText, p.x, y0 + 50, NODE_W - 20);
+        }
+        ctx.restore();
       }
       ctx.restore();
     },
+    roundRect(ctx, x, y, w, h, r) {
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.lineTo(x + w - r, y);
+      ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+      ctx.lineTo(x + w, y + h - r);
+      ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+      ctx.lineTo(x + r, y + h);
+      ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+      ctx.lineTo(x, y + r);
+      ctx.quadraticCurveTo(x, y, x + r, y);
+      ctx.closePath();
+    },
     canvasTap(e) {
-      if (!this.data.useCanvas) return;
+      if (!this.data.useCanvas || !this._graph) return;
       const t = e.changedTouches && e.changedTouches[0];
       if (!t) return;
       wx.createSelectorQuery()
@@ -474,10 +655,13 @@ Page(
         .select('#tree-scroll')
         .boundingClientRect((r) => {
           if (!r) return;
-          const offset = this._offset || { x: 0, y: 0 },
-            x = t.clientX - r.left + offset.x,
-            y = t.clientY - r.top + offset.y;
-          const p = this._graph.nodes.find((n) => Math.abs(n.x - x) < 53 && y > n.y - 25 && y < n.y + 62);
+          const offset = this._offset || { x: 0, y: 0 };
+          const zoom = this.data.zoom || 1;
+          const x = (t.clientX - r.left + offset.x) / zoom;
+          const y = (t.clientY - r.top + offset.y) / zoom;
+          const p = this._graph.nodes.find(
+            (n) => Math.abs(n.x - x) <= NODE_W / 2 + 4 && Math.abs(n.y - y) <= NODE_H / 2 + 4
+          );
           if (p) this.showPerson(p.id);
         })
         .exec();

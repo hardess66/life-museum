@@ -4,6 +4,192 @@ const { DAY } = require('./familyGovernance');
 const crypto = require('node:crypto');
 const unique = (a) => [...new Set(a)];
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+/**
+ * Plan A Entity Resolution: base attribute similarity + 2-round neighbor propagation
+ * (Similarity Flooding) + greedy maximum-weight 1-to-1 bipartite matching.
+ */
+function computeEntityResolution(leftProfiles, rightProfiles, edgesA, edgesB) {
+  const adjMap = (edges) => {
+    const m = new Map();
+    for (const e of edges || []) {
+      if (!m.has(e.source)) m.set(e.source, []);
+      if (!m.has(e.target)) m.set(e.target, []);
+      if (e.type === 'spouse') {
+        m.get(e.source).push({ id: e.target, role: 'spouse' });
+        m.get(e.target).push({ id: e.source, role: 'spouse' });
+      } else {
+        m.get(e.source).push({ id: e.target, role: 'child' });
+        m.get(e.target).push({ id: e.source, role: 'parent' });
+      }
+    }
+    return m;
+  };
+  const adjA = adjMap(edgesA);
+  const adjB = adjMap(edgesB);
+  const score = new Map();
+  const reasons = new Map();
+  const key = (aId, bId) => aId + '|' + bId;
+
+  for (const u of leftProfiles) {
+    for (const v of rightProfiles) {
+      if (u.claimedBy && v.claimedBy && u.claimedBy !== v.claimedBy) continue;
+      if (u.gender && v.gender && u.gender !== v.gender) continue;
+      let s = 0;
+      const r = [];
+      if (u.claimedBy && u.claimedBy === v.claimedBy) {
+        s += 100;
+        r.push('同微信账号');
+      }
+      if (u.name && u.name === v.name) {
+        s += 50;
+        r.push('同名');
+      }
+      if (u.year && v.year) {
+        const diff = Math.abs(u.year - v.year);
+        if (diff <= 1) {
+          s += 20;
+          r.push('出生年一致');
+        } else if (diff >= 5) {
+          s -= 40;
+        }
+      }
+      if (u.gender && u.gender === v.gender) s += 8;
+      if (s > 0) {
+        score.set(key(u.id, v.id), s);
+        reasons.set(key(u.id, v.id), r);
+      }
+    }
+  }
+
+  // 2 rounds of neighbor propagation (handles asymmetric stubs where one side lacks parents)
+  for (let round = 0; round < 2; round++) {
+    const additions = new Map();
+    const addReasons = new Map();
+    for (const [k, s] of score.entries()) {
+      if (s < 55) continue;
+      const [uId, vId] = k.split('|');
+      const nuList = adjA.get(uId) || [];
+      const nvList = adjB.get(vId) || [];
+      for (const nu of nuList) {
+        for (const nv of nvList) {
+          if (nu.role !== nv.role) continue;
+          const nk = key(nu.id, nv.id);
+          if (!score.has(nk)) continue;
+          const boost = 24;
+          additions.set(nk, (additions.get(nk) || 0) + boost);
+          const roleLabel = nu.role === 'spouse' ? '同配偶' : nu.role === 'parent' ? '同父母' : '同子女';
+          const set = addReasons.get(nk) || new Set();
+          set.add('邻域传播:' + roleLabel);
+          addReasons.set(nk, set);
+        }
+      }
+    }
+    if (round === 0) {
+      for (const [nk, add] of additions.entries()) {
+        score.set(nk, Math.min(100, (score.get(nk) || 0) + Math.min(35, add)));
+        for (const txt of addReasons.get(nk)) {
+          const list = reasons.get(nk) || [];
+          if (!list.includes(txt)) list.push(txt);
+          reasons.set(nk, list);
+        }
+      }
+    }
+  }
+
+  const allCands = [...score.entries()]
+    .filter(([, s]) => s >= 65)
+    .sort((x, y) => y[1] - x[1]);
+
+  const usedA = new Set();
+  const usedB = new Set();
+  const matches = [];
+  for (const [k, s] of allCands) {
+    const [aId, bId] = k.split('|');
+    if (usedA.has(aId) || usedB.has(bId)) continue;
+    usedA.add(aId);
+    usedB.add(bId);
+    matches.push({ aId, bId, score: Math.min(100, s), reasons: reasons.get(k) || [] });
+  }
+  return matches;
+}
+
+/**
+ * Weighted BFS generation alignment (parent = +1, spouse = 0) with exact conflict cycle tracing.
+ */
+function checkGenerationConsistency(edges, nameById = new Map()) {
+  const adj = new Map();
+  const link = (u, v, step, edge) => {
+    if (!adj.has(u)) adj.set(u, []);
+    adj.get(u).push({ id: v, step, edge });
+  };
+  for (const e of edges || []) {
+    const step = e.type === 'parent' ? 1 : 0;
+    link(e.source, e.target, step, e);
+    link(e.target, e.source, -step, e);
+  }
+  const levels = new Map();
+  const parentInBfs = new Map();
+  const conflicts = [];
+  const seenConflictEdges = new Set();
+
+  for (const start of adj.keys()) {
+    if (levels.has(start)) continue;
+    levels.set(start, 0);
+    parentInBfs.set(start, null);
+    const q = [start];
+    let minL = 0;
+    for (let i = 0; i < q.length; i++) {
+      const u = q[i];
+      const lu = levels.get(u);
+      for (const n of adj.get(u) || []) {
+        const expected = lu + n.step;
+        if (!levels.has(n.id)) {
+          levels.set(n.id, expected);
+          parentInBfs.set(n.id, { prev: u, edge: n.edge });
+          q.push(n.id);
+          if (expected < minL) minL = expected;
+        } else if (levels.get(n.id) !== expected) {
+          const eid = n.edge.id || n.edge.type + ':' + n.edge.source + ':' + n.edge.target;
+          if (!seenConflictEdges.has(eid)) {
+            seenConflictEdges.add(eid);
+            const pathU = [];
+            let cur = u;
+            while (cur) {
+              pathU.push(cur);
+              const info = parentInBfs.get(cur);
+              cur = info ? info.prev : null;
+            }
+            const setU = new Set(pathU);
+            const pathV = [];
+            cur = n.id;
+            while (cur && !setU.has(cur)) {
+              pathV.push(cur);
+              const info = parentInBfs.get(cur);
+              cur = info ? info.prev : null;
+            }
+            const lca = cur;
+            const cycleNodes = [];
+            for (const x of pathU) {
+              cycleNodes.push(x);
+              if (x === lca) break;
+            }
+            for (let j = pathV.length - 1; j >= 0; j--) cycleNodes.push(pathV[j]);
+            conflicts.push({
+              edge: n.edge,
+              expectedDiff: n.step,
+              actualDiff: levels.get(n.id) - lu,
+              cycleNodes,
+              cycleNames: cycleNodes.map((cid) => nameById.get(cid) || cid)
+            });
+          }
+        }
+      }
+    }
+    for (const idKey of q) levels.set(idKey, levels.get(idKey) - minL);
+  }
+  return { levels, conflicts };
+}
 function createMerges({ store, id, governance, stateFor, writeChunks, audit }) {
   const { familyFor, familyByCode, adminId, memberKey } = governance;
   function check(actor, expected) {
@@ -129,6 +315,7 @@ function createMerges({ store, id, governance, stateFor, writeChunks, audit }) {
             return {
               id: key,
               name: h.person.name,
+              gender: h.person.gender || '',
               year: h.person.birthYear || 0,
               deceased: !!h.person.deceased,
               claimedBy: h.claimedBy || '',
@@ -141,35 +328,19 @@ function createMerges({ store, id, governance, stateFor, writeChunks, audit }) {
       const [left, right] = await Promise.all([profiles(a), profiles(b)]);
       const treeA = treeCatalog(a),
         treeB = treeCatalog(b);
-      const structure = (tree, key) =>
-        tree.edges
-          .filter((e) => e.source === key || e.target === key)
-          .map((e) => e.type + (e.type === 'parent' ? (e.source === key ? 'up' : 'down') : ''))
-          .sort()
-          .join(',');
+      const erMatches = computeEntityResolution(left, right, treeA.edges || [], treeB.edges || []);
+      const matchByB = new Map(erMatches.map((m) => [m.bId, m]));
       out.left = left;
-      out.right = right.map((p) => ({
-        ...p,
-        recommended:
-          (
-            left.find(
-              (k) =>
-                k.name === p.name &&
-                (!k.year || !p.year || Math.abs(k.year - p.year) <= 1) &&
-                structure(treeA, k.id) === structure(treeB, p.id)
-            ) ||
-            left.find(
-              (k) => k.name === p.name && (!k.year || !p.year || Math.abs(k.year - p.year) <= 1)
-            ) ||
-            {}
-          ).id || ''
-      }));
-      const initialPairs = out.right
-        .filter((p) => p.recommended)
-        .reduce((acc, p) => {
-          if (!acc.some((x) => x.a === p.recommended)) acc.push({ a: p.recommended, b: p.id });
-          return acc;
-        }, []);
+      out.right = right.map((p) => {
+        const hit = matchByB.get(p.id);
+        return {
+          ...p,
+          recommended: hit ? hit.aId : '',
+          matchScore: hit ? hit.score : 0,
+          matchReasons: hit ? hit.reasons : []
+        };
+      });
+      const initialPairs = erMatches.map((m) => ({ a: m.aId, b: m.bId }));
       out.preview = await analyzeMergeImpact(a, b, initialPairs);
     }
     return out;
@@ -255,41 +426,28 @@ function createMerges({ store, id, governance, stateFor, writeChunks, audit }) {
         combinedEdges.push({ ...e, source, target });
       }
     }
-    // BFS generation check across combined edges
-    const adj = new Map();
-    const link = (u, v, step) => {
-      if (!adj.has(u)) adj.set(u, []);
-      adj.get(u).push([v, step]);
-    };
-    for (const e of combinedEdges) {
-      const step = e.type === 'parent' ? 1 : 0;
-      link(e.source, e.target, step);
-      link(e.target, e.source, -step);
-    }
-    const levels = new Map();
-    let generationConflict = false;
-    for (const node of adj.keys()) {
-      if (levels.has(node)) continue;
-      levels.set(node, 0);
-      const q = [node];
-      for (let i = 0; i < q.length; i++) {
-        const cur = q[i];
-        for (const [next, step] of adj.get(cur) || []) {
-          const expected = levels.get(cur) + step;
-          if (!levels.has(next)) {
-            levels.set(next, expected);
-            q.push(next);
-          } else if (levels.get(next) !== expected) {
-            generationConflict = true;
-          }
-        }
-      }
-    }
-    if (generationConflict) {
+    // Weighted BFS generation alignment & conflict cycle diagnosis across combined edges
+    const nameById = new Map();
+    for (const h of headsA) if (h) nameById.set(h.id, h.person.name);
+    for (const h of headsB) if (h && !nameById.has(resolve(h.id))) nameById.set(resolve(h.id), h.person.name);
+    const preB = checkGenerationConsistency(treeB.edges || [], nameById);
+    const post = checkGenerationConsistency(combinedEdges, nameById);
+    for (const c of post.conflicts) {
+      const cycleText = c.cycleNames && c.cycleNames.length ? '（' + c.cycleNames.join(' → ') + '）' : '';
       conflicts.push({
         type: 'kinship_conflict',
-        message: '配对后出现亲子辈分矛盾，请先保留原档案并调整人物配对后再合并'
+        cycleNames: c.cycleNames || [],
+        message: '配对后出现辈分冲突' + cycleText + '，请先保留原档案并调整人物配对后再合并'
       });
+    }
+    let generationDelta = null;
+    for (const h of headsB) {
+      if (!h) continue;
+      const tid = resolve(h.id);
+      if (preB.levels.has(h.id) && post.levels.has(tid)) {
+        generationDelta = post.levels.get(tid) - preB.levels.get(h.id);
+        break;
+      }
     }
 
     return {
@@ -297,6 +455,7 @@ function createMerges({ store, id, governance, stateFor, writeChunks, audit }) {
       unpairedLeft: headsA.filter((h) => h && !pairedA.has(h.id)).map((h) => ({ id: h.id, name: h.person.name })),
       unpairedRight: headsB.filter((h) => h && !pairedB.has(h.id)).map((h) => ({ id: h.id, name: h.person.name })),
       visibilityImpacts,
+      generationDelta,
       conflicts,
       canConfirm: conflicts.length === 0
     };
@@ -733,4 +892,4 @@ function createMerges({ store, id, governance, stateFor, writeChunks, audit }) {
   }
   return { startMerge, respondMerge, mergeDetail, previewMergeImpact, confirmMerge, advanceMerge: advance, revertMerge };
 }
-module.exports = { createMerges };
+module.exports = { createMerges, computeEntityResolution, checkGenerationConsistency };
