@@ -14,7 +14,7 @@ function canContribute(state, method, args, ownRecordIds) {
     const batch = state.batches.find(b => b.id === args[0]);
     return !!batch && !batch.confirmedAt && editable(batch.recordId);
   }
-  if (!['saveGuidedDraft', 'setGuidedSmart', 'setInterviewStage', 'appendGuidedAnswer', 'appendGuidedQuestion', 'saveNextQuestion', 'saveRecord', 'attachAudio', 'attachPhoto', 'applyTranscript', 'storeBatch'].includes(method)) return false;
+  if (!['saveGuidedDraft', 'setGuidedSmart', 'setInterviewStage', 'appendGuidedAnswer', 'appendGuidedQuestion', 'saveNextQuestion', 'saveRecord', 'attachAudio', 'attachPhoto', 'attachAttachment', 'removeAttachment', 'applyTranscript', 'storeBatch'].includes(method)) return false;
   if (!editable(args[0])) return false;
   const sources = method === 'saveGuidedDraft' ? args[2] : method === 'appendGuidedAnswer' ? args[3] : null;
   return !sources || (Array.isArray(sources) ? sources : [sources]).every(editable);

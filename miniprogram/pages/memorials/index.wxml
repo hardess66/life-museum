@@ -1,0 +1,83 @@
+<view class="page" style="{{readingStyle}}">
+  <view class="eyebrow">{{personName}}</view>
+  <view class="row between">
+    <view class="heading">纪念文集</view>
+    <button wx:if="{{canWrite}}" class="primary top-action-btn" bindtap="toggleEditor">{{showEditor ? '返回列表' : '写纪念长文'}}</button>
+  </view>
+  <view wx:if="{{error}}" class="error">{{error}}</view>
+
+  <block wx:if="{{reading}}">
+    <view class="card reading-card">
+      <view class="row between">
+        <button class="secondary small-btn" bindtap="closeReading">返回文集</button>
+        <text wx:if="{{reading.canDelete}}" class="danger small" data-id="{{reading.id}}" bindtap="deleteMemorial">删除</text>
+      </view>
+      <view class="heading reading-head">{{reading.title}}</view>
+      <view class="muted small">作者：{{reading.authorName}}{{reading.authorRelation ? '（' + reading.authorRelation + '）' : ''}} · {{reading.date}}</view>
+      <view wx:if="{{reading.sourceUrl}}" class="source-bar">
+        <text class="pill">{{reading.isWechatArticle ? '微信推文永久快照' : '百科永久快照'}}</text>
+        <button class="secondary small-btn" bindtap="copySourceUrl">{{reading.isWechatArticle ? '复制原推文链接' : '复制原链接'}}</button>
+      </view>
+      <view class="divider"></view>
+      <view class="body-text pre" user-select>{{reading.content}}</view>
+    </view>
+  </block>
+
+  <block wx:elif="{{showEditor}}">
+    <view class="card">
+      <text class="label">链接永久快照（选填）</text>
+      <view class="row snapshot-row">
+        <input class="grow" value="{{snapshotUrl}}" data-field="snapshotUrl" bindinput="input" placeholder="粘贴公众号推文或百科链接"/>
+        <button class="secondary inline-btn" bindtap="fetchSnapshot" disabled="{{busy}}">抓取</button>
+      </view>
+      <button class="secondary section" bindtap="ocrManuscript" disabled="{{busy}}">手稿拍照识别文字（OCR）</button>
+      <text class="label">标题</text>
+      <input value="{{title}}" maxlength="80" data-field="title" bindinput="input" placeholder="悼词、纪念文章或传记标题"/>
+      <text class="label">原作者署名</text>
+      <input value="{{authorName}}" maxlength="40" data-field="authorName" bindinput="input" placeholder="支持非家族成员署名"/>
+      <text class="label">作者身份 / 关系（选填）</text>
+      <input value="{{authorRelation}}" maxlength="30" data-field="authorRelation" bindinput="input" placeholder="如：老同事、挚友、学生、女儿"/>
+      <text class="label">正文（原样保留排版）</text>
+      <textarea class="long-editor" value="{{content}}" maxlength="30000" data-field="content" bindinput="input" placeholder="可粘贴数千字长文，不经 AI 压缩改写"/>
+      <button class="primary section" bindtap="saveMemorial" loading="{{busy}}" disabled="{{busy}}">保存收入文集</button>
+    </view>
+  </block>
+
+  <block wx:else>
+    <view wx:if="{{pending.length}}" class="card">
+      <view class="subheading">待审核投稿（{{pending.length}}）</view>
+      <view wx:for="{{pending}}" wx:key="id" class="list-row">
+        <view class="item-title" data-id="{{item.id}}" bindtap="openReading">{{item.title}}</view>
+        <view class="muted small">{{item.authorName}}{{item.authorRelation ? ' · ' + item.authorRelation : ''}} · {{item.date}}</view>
+        <view class="actions">
+          <button class="secondary" data-id="{{item.id}}" data-approve="{{false}}" bindtap="reviewSubmission" disabled="{{busy}}">退回</button>
+          <button class="primary" data-id="{{item.id}}" data-approve="{{true}}" bindtap="reviewSubmission" disabled="{{busy}}">审核入馆</button>
+        </view>
+      </view>
+    </view>
+
+    <view wx:if="{{canManage}}" class="card">
+      <view class="subheading">外姓亲友 / 老同事免入族征集</view>
+      <input value="{{inviteNote}}" maxlength="120" data-field="inviteNote" bindinput="input" placeholder="给投稿亲友的简短附言（选填）"/>
+      <button class="secondary section" bindtap="createGuestLink" disabled="{{busy}}">生成单次征集链接</button>
+      <button wx:if="{{guestInvite}}" class="primary section" open-type="share">转发给微信好友投稿</button>
+      <view wx:if="{{invites.length}}" class="muted small">当前有效征集链接：{{invites.length}} 条</view>
+    </view>
+
+    <view wx:if="{{loading}}" class="muted small">正在读取文集…</view>
+    <view wx:elif="{{!memorials.length}}" class="empty">
+      <view class="subheading">暂无纪念文章</view>
+    </view>
+    <view wx:else>
+      <view wx:for="{{memorials}}" wx:key="id" class="card article-card" data-id="{{item.id}}" bindtap="openReading">
+        <view class="row between">
+          <text class="pill">{{item.sourceType === 'wechat' ? '微信快照' : item.sourceType === 'baike' ? '百科快照' : item.sourceType === 'ocr' ? '手稿识别' : item.sourceType === 'guest' ? '亲友投稿' : '纪念长文'}}</text>
+          <text class="time">{{item.date}}</text>
+        </view>
+        <view class="item-title">{{item.title}}</view>
+        <view class="muted small">作者：{{item.authorName}}{{item.authorRelation ? '（' + item.authorRelation + '）' : ''}}</view>
+        <view class="article-excerpt">{{item.content}}</view>
+      </view>
+    </view>
+  </block>
+</view>

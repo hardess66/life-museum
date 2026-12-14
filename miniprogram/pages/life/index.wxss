@@ -151,4 +151,22 @@
 
 .guided-page .question-tools button{width:auto;flex:0 1 auto;padding:8px 20px;min-height:42px;border-radius:20px;font-size:var(--control-size)}
 .completion-actions button{width:auto;flex:1;min-height:46px}
+.attach-tray{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;padding:14px 4px 6px}
+.guided-page .attach-option{display:flex;flex-direction:column;align-items:center;gap:6px;padding:10px 4px;border:0;background:transparent;font-size:var(--caption-size);color:var(--ink)}
+.attach-option-icon{width:48px;height:48px;border-radius:14px;background:var(--wash);border:1px solid var(--line);display:flex;align-items:center;justify-content:center}
+.attachment-list{display:flex;flex-direction:column;gap:8px;margin:8px 0 14px}
+.attachment-chip{display:flex;align-items:center;gap:8px;padding:10px 12px;background:var(--wash);border:1px solid var(--line);border-radius:12px}
+.attachment-icon{width:20px;height:20px;flex-shrink:0}
+.attachment-name{flex:1;min-width:0;font-size:var(--caption-size);color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.guided-page .attachment-remove{width:32px;height:32px;min-height:32px;padding:4px;border:0;background:transparent;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.history-head{display:flex;align-items:center;justify-content:space-between;padding:18px 8px 6px 12px}
+.history-head .history-label{padding:0}
+.sidebar .clean-drafts-btn{display:inline-flex;align-items:center;gap:4px;width:auto;min-height:32px;padding:4px 8px;font-size:12px;color:var(--muted)}
+.sidebar .history-item{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.history-item-title{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.history-tag{flex-shrink:0;font-size:11px;line-height:1.4;padding:2px 6px;border-radius:6px;background:var(--selected);color:var(--accent)}
+.history-tag.tag-done{background:#eef3ef;color:var(--success)}
+.sidebar .archived-toggle{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:42px;padding:10px 12px;margin-top:8px;font-size:13px;color:var(--muted)}
+.archive-chevron{width:14px;height:14px;opacity:.55;transition:transform .2s ease}
+.archive-chevron.open{transform:rotate(90deg)}
 @media(prefers-reduced-motion:reduce){.completion-icon-wrap,.completion-title,.completion-actions{animation:none}}

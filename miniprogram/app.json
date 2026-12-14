@@ -85,6 +85,42 @@
       "pages": [
         "index"
       ]
+    },
+    {
+      "root": "pages/memorials",
+      "pages": [
+        "index"
+      ]
+    },
+    {
+      "root": "pages/memorial-submit",
+      "pages": [
+        "index"
+      ]
+    },
+    {
+      "root": "pages/voice-box",
+      "pages": [
+        "index"
+      ]
+    },
+    {
+      "root": "pages/photo-axis",
+      "pages": [
+        "index"
+      ]
+    },
+    {
+      "root": "pages/migration-map",
+      "pages": [
+        "index"
+      ]
+    },
+    {
+      "root": "pages/family-hall",
+      "pages": [
+        "index"
+      ]
     }
   ]
 }

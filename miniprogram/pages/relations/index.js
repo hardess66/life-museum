@@ -4,6 +4,9 @@ const { modal } = require('../../utils/page');
 const { options, kinds, kindValues } = require('../../services/relationshipOptions');
 const { graph } = require('../../services/relationshipGraph');
 const account = require('../../services/account');
+const cloud = require('../../services/cloudClient');
+const haptics = require('../../utils/haptics');
+
 Page(
   readablePage({
     data: {
@@ -15,12 +18,21 @@ Page(
       view: 'tree',
       families: [],
       familyId: '',
+      focusId: '',
+      focusName: '',
+      focusIsSelf: true,
+      expandAll: false,
+      hiddenBranchCount: 0,
+      partnerLinks: [],
+      activePartnerLinkId: '',
+      partnerTreeMeta: null,
+      showQuickMenu: false,
       selectedId: '',
       busy: false,
       error: ''
     },
     onLoad(q) {
-      this.setData({ familyId: q.familyId || '' });
+      this.setData({ familyId: (q && q.familyId) || '', activePartnerLinkId: (q && q.partnerLinkId) || '' });
     },
     async onShow() {
       if (!account.snapshot()) {
@@ -30,29 +42,88 @@ Page(
       this.render();
       try {
         await account.refresh();
+        await this.loadPartnerLinks();
         this.render();
       } catch (e) {
         this.setData({ error: e.message });
+      }
+    },
+    async loadPartnerLinks() {
+      const session = account.snapshot();
+      const familyId = this.data.familyId || (session && session.familyId);
+      if (!familyId) return;
+      try {
+        const res = await cloud.call('listPartnerLinks', { familyId });
+        const active = (res.links || []).filter((l) => l.status === 'active');
+        this.setData({ partnerLinks: active });
+        if (this.data.activePartnerLinkId) {
+          if (active.some((l) => l.id === this.data.activePartnerLinkId)) {
+            await this.fetchPartnerTree(familyId, this.data.activePartnerLinkId);
+          } else {
+            this._partnerTree = null;
+            this.setData({ activePartnerLinkId: '', partnerTreeMeta: null });
+          }
+        }
+      } catch (ignored) {
+        this.setData({ partnerLinks: [] });
+      }
+    },
+    async fetchPartnerTree(familyId, linkId) {
+      const data = await cloud.call('partnerLinkedTree', { familyId, linkId });
+      this._partnerTree = data;
+      this.setData({
+        partnerTreeMeta: {
+          familyAName: data.familyA.name,
+          familyBName: data.familyB.name,
+          sharedChildrenCount: (data.sharedChildPairs || []).length
+        }
+      });
+    },
+    async switchPartnerLink(e) {
+      const linkId = e.currentTarget.dataset.id || '';
+      haptics.tap();
+      if (!linkId) {
+        this._partnerTree = null;
+        this.setData({ activePartnerLinkId: '', partnerTreeMeta: null, selectedId: '', focusId: '' });
+        this.render();
+        return;
+      }
+      this.setData({ busy: true, error: '' });
+      try {
+        await this.fetchPartnerTree(this.data.familyId, linkId);
+        this.setData({ activePartnerLinkId: linkId, selectedId: '', focusId: '', expandAll: true });
+        this.render();
+      } catch (err) {
+        this.setData({ error: err.message });
+      } finally {
+        this.setData({ busy: false });
       }
     },
     render() {
       const session = account.snapshot();
       if (!session) return;
       const f =
-        session.families.find((f) => f.id === (this.data.familyId || session.familyId)) ||
+        session.families.find((fam) => fam.id === (this.data.familyId || session.familyId)) ||
         session.families[0];
       if (!f) {
         wx.reLaunch({ url: '/pages/family/index' });
         return;
       }
       this._family = f;
-      this._graph = graph(f);
-      const g = this._graph,
-        all = g.byId;
-      const other = g.otherRelations.filter(r => all.has(r.source) && all.has(r.target)).map((r) => ({
-        ...r,
-        description: (all.get(r.source) || {}).name + '是' + (all.get(r.target) || {}).name + '的' + r.label
-      }));
+      const sourceFamily = this.data.activePartnerLinkId && this._partnerTree ? this._partnerTree : f;
+      const g = graph(sourceFamily, {
+        focusId: this.data.focusId || undefined,
+        focusOnly: !this.data.expandAll && !this.data.activePartnerLinkId
+      });
+      this._graph = g;
+      const all = g.byId;
+      const focusNode = g.focusId ? all.get(g.focusId) : null;
+      const other = (g.otherRelations || [])
+        .filter((r) => all.has(r.source) && all.has(r.target))
+        .map((r) => ({
+          ...r,
+          description: (all.get(r.source) || {}).name + '是' + (all.get(r.target) || {}).name + '的' + r.label
+        }));
       const useCanvas = g.nodes.length > 60;
       this.setData(
         {
@@ -61,7 +132,11 @@ Page(
           familyName: f.name,
           hasServerTree: Array.isArray(f.edges),
           unlinked: g.unlinked,
-          canEdit: f.adminId ? f.adminId === session.user.id : f.role === 'owner',
+          canEdit: !this.data.activePartnerLinkId && (f.adminId ? f.adminId === session.user.id : f.role === 'owner'),
+          focusId: g.focusId || '',
+          focusName: focusNode ? focusNode.name : '',
+          focusIsSelf: !focusNode || !!focusNode.isSelf,
+          hiddenBranchCount: g.hiddenBranchCount || 0,
           useCanvas,
           width: g.width,
           height: g.height,
@@ -70,7 +145,7 @@ Page(
           labels: g.labels,
           groups: g.groups,
           other,
-          personCount: f.people.length,
+          personCount: sourceFamily.people.length,
           storyCount: f.people.reduce((n, p) => n + (p.nodeCount || 0), 0),
           error: ''
         },
@@ -78,16 +153,39 @@ Page(
       );
       if (this.data.selectedId) this.showPerson(this.data.selectedId);
     },
+    toggleExpandAll() {
+      haptics.tap();
+      this.setData({ expandAll: !this.data.expandAll });
+      this.render();
+    },
+    setFocusPerson() {
+      if (!this.data.selectedId) return;
+      haptics.tap();
+      this.setData({ focusId: this.data.selectedId, selectedId: '', editing: false });
+      this.render();
+    },
+    resetFocus() {
+      haptics.tap();
+      this.setData({ focusId: '' });
+      this.render();
+    },
+    openPartnerManage() {
+      openPage(this, { url: '/pages/family-manage/index?familyId=' + this.data.familyId });
+    },
     familyChange(e) {
       this._offset = { x: 0, y: 0 };
+      this._partnerTree = null;
       this.setData({
         familyId: this.data.families[Number(e.detail.value)].id,
+        activePartnerLinkId: '',
+        partnerTreeMeta: null,
+        focusId: '',
         selectedId: '',
         editing: false,
         scrollX: 0,
         scrollY: 0
       });
-      this.render();
+      this.loadPartnerLinks().then(() => this.render());
     },
     toggleView() {
       this._offset = { x: 0, y: 0 };
@@ -105,21 +203,23 @@ Page(
         this.close();
         return;
       }
-      const member = this._family.people.find((n) => n.id === id) || {};
-      const nearby = g.neighbors
-        .get(id)
-        .map((n) => ({
-          id: n.edge.id,
-          name: g.byId.get(n.id).name,
-          role: n.step === 0 ? '配偶' : n.step === 1 ? '子女' : '父母',
-          kind: { adoptive: '收养', step: '继亲' }[n.edge.kind] || ''
-        }));
+      const member = this._family.people.find((n) => n.id === id) || { permission: 'none' };
+      const nearby = (g.neighbors.get(id) || []).map((n) => ({
+        id: n.edge.id,
+        name: g.byId.get(n.id).name,
+        role: n.step === 0 ? '配偶' : n.step === 1 ? '子女' : '父母',
+        kind: { adoptive: '收养', step: '继亲' }[n.edge.kind] || ''
+      }));
+      const cat = g.kinshipCategory(id);
       this.setData({
         selectedId: id,
         selected: {
           ...p,
           kin: g.kinship(id),
+          kinCategoryLabel: cat.label,
           permission: member.permission,
+          claimed: !!member.claimed,
+          inOwnFamily: this._family.people.some((n) => n.id === id),
           canInvite: !p.deceased && member.canInvite
         },
         nearby,
@@ -129,6 +229,32 @@ Page(
     },
     close() {
       this.setData({ selectedId: '', editing: false });
+    },
+    openQuickMenu() {
+      haptics.tap();
+      this.setData({ showQuickMenu: true });
+    },
+    closeQuickMenu() {
+      this.setData({ showQuickMenu: false });
+    },
+    blockTouch() {},
+    quickAction(e) {
+      const action = e.currentTarget.dataset.action;
+      this.setData({ showQuickMenu: false });
+      const activePersonId = (account.snapshot() && account.snapshot().personId) || '';
+      if (action === 'moment') {
+        openPage(this, { url: '/pages/museum/index?tab=moments&create=1' });
+      } else if (action === 'memorial') {
+        openPage(this, { url: '/pages/memorials/index?personId=' + encodeURIComponent(activePersonId) + '&create=1' });
+      } else if (action === 'milestone') {
+        openPage(this, { url: '/pages/editor/index' });
+      } else if (action === 'relation') {
+        if (!this.data.canEdit) {
+          this.setData({ error: '只有家庭管理员可以添加家人关系' });
+          return;
+        }
+        openPage(this, { url: '/pages/profile/index?create=1&familyId=' + this.data.familyId });
+      }
     },
     add() {
       if (!this.data.canEdit) return;
@@ -161,7 +287,7 @@ Page(
         if (!r.confirm) return;
         this.setData({ busy: true });
         try {
-          await require('../../services/cloudClient').call('updateIdentity', {
+          await cloud.call('updateIdentity', {
             personId: this.data.selectedId,
             name: r.content
           });
@@ -181,6 +307,7 @@ Page(
         await account.select(this.data.familyId, this.data.selectedId);
         const page = e.currentTarget.dataset.page;
         if (page === 'museum') wx.reLaunch({ url: '/pages/museum/index' });
+        else if (page === 'memorials') openPage(this, { url: '/pages/memorials/index?personId=' + encodeURIComponent(this.data.selectedId) });
         else openPage(this, { url: '/pages/profile/index' });
       } catch (err) {
         this.setData({ error: err.message });
@@ -189,7 +316,7 @@ Page(
       }
     },
     edit(e) {
-      const r = (this._graph.otherRelations || []).find((r) => r.id === e.currentTarget.dataset.other);
+      const r = (this._graph.otherRelations || []).find((row) => row.id === e.currentTarget.dataset.other);
       if (r) this.showPerson(r.source);
       const targets = this._family.people.filter((p) => p.id !== this.data.selectedId);
       if (!targets.length) return;
@@ -273,12 +400,14 @@ Page(
       ctx.save();
       ctx.translate(-x, -y);
       ctx.strokeStyle = b.borderTopColor;
-      ctx.beginPath();
       for (const line of this._graph.lines) {
+        ctx.beginPath();
+        ctx.setLineDash(line.dashed ? [4, 4] : []);
         ctx.moveTo(line.x1, line.y1);
         ctx.lineTo(line.x2, line.y2);
+        ctx.stroke();
       }
-      ctx.stroke();
+      ctx.setLineDash([]);
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       const size = this.data.readingSize || 20;
@@ -290,9 +419,12 @@ Page(
         ctx.fillStyle = b.color;
         ctx.fillText(label.text, label.x, label.y);
       }
+      const catColor = { direct: '#252b32', collateral: '#426653', spouse: '#8c4b47', inlaw: '#785321', self: '#252b32', other: '#8a9097' };
       for (const p of this._graph.nodes) {
         if (p.x < x - 58 || p.x > x + b.width + 58 || p.y < y - 60 || p.y > y + b.height + 30) continue;
         ctx.fillStyle = p.deceased ? b.borderTopColor : b.outlineColor;
+        ctx.strokeStyle = catColor[p.kinCategory] || b.borderTopColor;
+        ctx.lineWidth = p.isFocus ? 2.5 : 1.5;
         ctx.beginPath();
         ctx.arc(p.x, p.y, 23, 0, Math.PI * 2);
         ctx.fill();
@@ -326,7 +458,7 @@ Page(
         ctx.fillText(p.name, p.x, p.y + 38, 108);
         if (p.isSelf || p.kin || p.deceased)
           ctx.fillText(
-            [p.isSelf ? '本人' : p.kin, p.deceased ? '故' : ''].filter(Boolean).join(' '),
+            [p.kin || (p.isSelf ? '本人' : ''), p.deceased ? '故' : ''].filter(Boolean).join(' '),
             p.x,
             p.y + 58
           );

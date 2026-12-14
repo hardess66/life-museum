@@ -1,0 +1,79 @@
+<view class="page" style="{{readingStyle}}">
+  <view class="eyebrow">{{personName}}</view>
+  <view class="row between">
+    <view class="heading">真实照片岁月轴</view>
+    <button wx:if="{{canEdit}}" class="secondary add-face-btn" bindtap="addStandalonePhoto" disabled="{{busy}}">补加人像</button>
+  </view>
+  <view wx:if="{{error}}" class="error">{{error}}</view>
+
+  <view wx:if="{{loading}}" class="muted small">正在整理岁月照片…</view>
+  <view wx:elif="{{!items.length}}" class="empty">
+    <view class="subheading">暂无岁月照片</view>
+    <button wx:if="{{canEdit}}" class="primary section" bindtap="addStandalonePhoto">添加第一张真实照片</button>
+  </view>
+  <block wx:else>
+    <view class="mode-tabs">
+      <button class="mode-btn {{mode === 'playback' ? 'active' : ''}}" data-mode="playback" bindtap="switchMode">岁月叠化回放</button>
+      <button class="mode-btn {{mode === 'compare' ? 'active' : ''}}" data-mode="compare" bindtap="switchMode" disabled="{{items.length < 2}}">滑动对比轴</button>
+    </view>
+
+    <block wx:if="{{mode === 'playback'}}">
+      <view class="stage-frame">
+        <image wx:if="{{items[prevIndex].url}}" class="stage-img stage-prev" src="{{items[prevIndex].url}}" mode="aspectFill" style="{{items[prevIndex].posStyle}}"/>
+        <image wx:if="{{items[currentIndex].url}}" class="stage-img stage-curr" src="{{items[currentIndex].url}}" mode="aspectFill" style="{{items[currentIndex].posStyle}}"/>
+        <view wx:if="{{aligning}}" class="eye-guide" aria-hidden="true"></view>
+        <view class="stage-caption">
+          <text class="stage-pill">{{items[currentIndex].stage}}</text>
+          <text class="stage-meta">{{items[currentIndex].yearLabel}}{{items[currentIndex].ageLabel ? ' · ' + items[currentIndex].ageLabel : ''}}</text>
+        </view>
+      </view>
+      <view class="actions">
+        <button class="primary" bindtap="togglePlayback" disabled="{{items.length < 2}}">{{playing ? '暂停回放' : '开始叠化回放'}}</button>
+        <button wx:if="{{canEdit}}" class="secondary" bindtap="toggleAlign">{{aligning ? '收起对齐' : '双眼对齐与年份'}}</button>
+      </view>
+
+      <view wx:if="{{aligning}}" class="card">
+        <text class="label">水平居中微调</text>
+        <slider min="20" max="80" value="{{editEyeX}}" data-field="editEyeX" bindchange="changeAlign" bindchanging="changeAlign"/>
+        <text class="label">双眼基准线高度</text>
+        <slider min="15" max="70" value="{{editEyeY}}" data-field="editEyeY" bindchange="changeAlign" bindchanging="changeAlign"/>
+        <text class="label">人像缩放比例</text>
+        <slider min="100" max="220" value="{{editScale}}" data-field="editScale" bindchange="changeAlign" bindchanging="changeAlign"/>
+        <text class="label">拍摄年份（用于归入幼年/青年/中年/晚年）</text>
+        <input type="number" maxlength="4" value="{{editYear}}" bindinput="inputYear" placeholder="例如 1985"/>
+        <button class="primary section" bindtap="saveAlignment" loading="{{busy}}">保存对齐</button>
+      </view>
+
+      <scroll-view scroll-x class="thumb-strip" enable-flex>
+        <view class="thumb-row">
+          <view wx:for="{{items}}" wx:key="assetId" class="thumb-item {{index === currentIndex ? 'active' : ''}}" data-index="{{index}}" bindtap="selectPhoto">
+            <image class="thumb-img" src="{{item.url}}" mode="aspectFill"/>
+            <view class="thumb-label">{{item.stage}}</view>
+            <view class="thumb-year">{{item.year || '待补'}}</view>
+          </view>
+        </view>
+      </scroll-view>
+    </block>
+
+    <block wx:else>
+      <view class="stage-frame compare-frame">
+        <image wx:if="{{items[compareRight].url}}" class="stage-img" src="{{items[compareRight].url}}" mode="aspectFill" style="{{items[compareRight].posStyle}}"/>
+        <view class="compare-overlay" style="width:{{splitPercent}}%;">
+          <image wx:if="{{items[compareLeft].url}}" class="stage-img compare-left-img" src="{{items[compareLeft].url}}" mode="aspectFill" style="{{items[compareLeft].posStyle}}"/>
+        </view>
+        <view class="compare-divider" style="left:{{splitPercent}}%;"></view>
+        <view class="compare-labels">
+          <text class="stage-pill">{{items[compareLeft].stage}} · {{items[compareLeft].yearLabel}}</text>
+          <text class="stage-pill">{{items[compareRight].stage}} · {{items[compareRight].yearLabel}}</text>
+        </view>
+      </view>
+      <slider min="5" max="95" value="{{splitPercent}}" activeColor="#252b32" bindchanging="onSplitChange" bindchange="onSplitChange"/>
+      <view class="card">
+        <text class="label">左侧对比照片</text>
+        <picker range="{{items}}" range-key="yearLabel" value="{{compareLeft}}" data-side="compareLeft" bindchange="pickCompare"><view class="picker-box">{{items[compareLeft].stage}} · {{items[compareLeft].yearLabel}} · {{items[compareLeft].title}}</view></picker>
+        <text class="label">右侧对比照片</text>
+        <picker range="{{items}}" range-key="yearLabel" value="{{compareRight}}" data-side="compareRight" bindchange="pickCompare"><view class="picker-box">{{items[compareRight].stage}} · {{items[compareRight].yearLabel}} · {{items[compareRight].title}}</view></picker>
+      </view>
+    </block>
+  </block>
+</view>

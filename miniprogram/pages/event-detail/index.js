@@ -66,8 +66,8 @@ Page(readablePage({
   save() {
     try {
       this.assertEdit();
-      const { title, summary, time, location, people, type } = this.data.editValue;
-      this._repo.updateEvent(this._id, { title, summary, time, location, people: people.filter(Boolean), type }, storyRevision(this.data.event));
+      const { title, summary, time, location, people, type, isMilestone } = this.data.editValue;
+      this._repo.updateEvent(this._id, { title, summary, time, location, people: people.filter(Boolean), type, isMilestone: !!isMilestone }, storyRevision(this.data.event));
       this.cancel();
       this.setData({ saveState: this._repo.status().label });
       this._repo.sync().then(() => { if (this._live) this.setData({ saveState: this._repo.status().label }); })
@@ -85,6 +85,28 @@ Page(readablePage({
   choosePhoto() { if (this.data.isOwner) this.selectComponent('#photos').choose(); },
   share() {
     if (this.data.isOwner) openPage(this, { url: '/pages/share-permission/index?personId=' + encodeURIComponent(this._personId) + '&eventId=' + encodeURIComponent(this._id) });
+  },
+  async syncToFamilyHall() {
+    const ev = this.data.event;
+    const session = account.snapshot();
+    if (!ev || !session || !session.familyId) return;
+    try {
+      await cloud.call('syncToFamilyHall', {
+        familyId: session.familyId,
+        requestId: require('../../services/repository').uid('sync'),
+        category: '家族大事照',
+        title: ev.title,
+        description: (ev.summary || '').slice(0, 480),
+        year: (ev.time && ev.time.startYear) || null,
+        location: ev.location || '',
+        photoAssetId: (this.data.photos && this.data.photos[0]) || '',
+        personId: this._personId,
+        eventId: ev.id
+      });
+      wx.showToast({ title: '已收入家庭资料库', icon: 'success' });
+    } catch (e) {
+      this.setData({ error: e.message });
+    }
   },
   preview(e) { wx.previewImage({ current: e.currentTarget.dataset.url, urls: this.data.event.photos }); },
   async play(e) {

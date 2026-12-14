@@ -4,7 +4,7 @@
     <view wx:if="{{person}}" class="detail-eyebrow">{{person.name}}的故事</view>
     <block wx:if="{{!editing}}">
       <view class="story-reading">
-        <view class="heading reading-title">{{event.title}}</view>
+        <view class="heading reading-title">{{event.title}}<text wx:if="{{event.isMilestone}}" class="pill">里程碑</text></view>
         <view class="detail-meta">{{event.timeLabel}}{{event.location ? ' · ' + event.location : ''}}</view>
         <view wx:if="{{event.people.length}}" class="detail-people">
           <text wx:for="{{event.people}}" wx:key="*this" class="person-tag">{{item}}</text>
@@ -46,6 +46,7 @@
           <text>分享</text>
         </button>
       </view>
+      <button wx:if="{{!editing && isOwner && (event.isMilestone || photos.length)}}" class="secondary section" bindtap="syncToFamilyHall">同时收入家庭资料库</button>
       <view wx:if="{{saveState}}" class="edit-save-state">{{saveState}}</view>
       <view wx:if="{{voices.length}}" class="voice-list">
         <button wx:for="{{voices}}" wx:key="id" class="voice-play-btn" data-index="{{index}}" bindtap="play">

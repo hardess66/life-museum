@@ -34,3 +34,18 @@ https://www.iconfont.cn/collections/detail?cid=22664
 | comment | comment | 15838447 |
 | good | good | 15838483 |
 | success | success | 15838532 |
+
+2026-12-14：v1.6 附件、影音、文档、迁徙图、播放、收藏与私密线索等功能继续从同一套 Hippo Design 官方图标库（`cid=22664`）补充线性图标。
+
+| 新增本地名称 | 原图标名称 | iconfont ID |
+| --- | --- | --- |
+| attachment | attachment | 15838442 |
+| film | film | 15838478 |
+| file | file | 15838480 |
+| map | map | 15838499 |
+| play | play | 15838511 |
+| stop | stop | 15838531 |
+| favorite | favorite | 15838474 |
+| history | history | 15838486 |
+| lock | lock | 15838497 |
+| ashbin | ashbin | 15838430 |

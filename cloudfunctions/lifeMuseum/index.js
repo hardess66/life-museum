@@ -36,10 +36,13 @@ const media = {
 };
 ai.guide = input => adapter.guide(input);
 ai.revise = input => adapter.revise(input);
+ai.draftBio = input => adapter.draftBio(input);
+ai.draftMotto = input => adapter.draftMotto(input);
+ai.ocrImage = buffer => adapter.ocrImage(buffer);
 ai.reviseVersion = 'life-revise-v1:' + (process.env.AI_TEXT_MODEL || 'deepseek-v4.1-flash-1017');
 ai.guideVersion = 'life-guide-v2-interview:' + (process.env.AI_TEXT_MODEL || 'deepseek-v4.1-flash-1017');
 const service = createService(createStore(cloud.database()), media, ai);
-const SAFE_CODES = new Set(['PHONE_REQUIRED', 'PHONE_VERIFY_FAILED', 'DELETE_PENDING', 'RECORD_DELETED', 'AI_PROCESSING', 'AUTH_CHANGED', 'INVALID_SNAPSHOT', 'IMPORT_TARGET_USED', 'EMPTY_AUDIO', 'LOGIN_REQUIRED', 'VALIDATION_ERROR', 'FORBIDDEN', 'NOT_FOUND', 'INVALID_OPERATION', 'PERSON_SIZE_LIMIT', 'CONFLICT', 'NODE_LIMIT', 'INVALID_ASSET', 'INVALID_AUDIO', 'STALE_INPUT', 'ALREADY_CONFIRMED', 'EMPTY_SELECTION', 'REPLACE_REQUIRED', 'NO_PERSON', 'EMPTY_RECORD', 'AUDIO_EXISTS', 'TRANSCRIPT_EXISTS', 'EMPTY_TRANSCRIPT', 'TEXT_TOO_LONG', 'OPERATION_REUSED', 'AI_DAILY_LIMIT', 'CLOUD_DATA_ERROR', 'FAMILY_LIMIT', 'PERSON_LIMIT']);
+const SAFE_CODES = new Set(['AI_NOT_CONFIGURED', 'PHONE_REQUIRED', 'PHONE_VERIFY_FAILED', 'DELETE_PENDING', 'RECORD_DELETED', 'AI_PROCESSING', 'AUTH_CHANGED', 'INVALID_SNAPSHOT', 'IMPORT_TARGET_USED', 'EMPTY_AUDIO', 'LOGIN_REQUIRED', 'VALIDATION_ERROR', 'FORBIDDEN', 'NOT_FOUND', 'INVALID_OPERATION', 'PERSON_SIZE_LIMIT', 'CONFLICT', 'NODE_LIMIT', 'INVALID_ASSET', 'INVALID_AUDIO', 'STALE_INPUT', 'ALREADY_CONFIRMED', 'EMPTY_SELECTION', 'REPLACE_REQUIRED', 'NO_PERSON', 'EMPTY_RECORD', 'AUDIO_EXISTS', 'TRANSCRIPT_EXISTS', 'EMPTY_TRANSCRIPT', 'TEXT_TOO_LONG', 'OPERATION_REUSED', 'AI_DAILY_LIMIT', 'CLOUD_DATA_ERROR', 'FAMILY_LIMIT', 'PERSON_LIMIT']);
 exports.main = async event => {
   const context = cloud.getWXContext(), userId = context.OPENID && context.APPID ? id('user', context.APPID + ':' + context.OPENID) : null;
   if (event && event.Type === 'Timer' && !context.OPENID) return event.TriggerName === 'lifeReminderSweep' ? service.sendReminders() : service.maintenance();

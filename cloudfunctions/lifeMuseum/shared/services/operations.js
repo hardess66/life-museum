@@ -1,6 +1,6 @@
 const { createRepository, initial } = require('./repository');
 const clone = x => JSON.parse(JSON.stringify(x));
-const METHODS = ['savePerson', 'createRecord', 'createGuidedRecord', 'saveGuidedDraft', 'setGuidedSmart', 'setInterviewStage', 'removeStoryPhoto', 'appendGuidedAnswer', 'appendGuidedQuestion', 'saveNextQuestion', 'setStoryQuestion', 'saveRecord', 'attachAudio', 'attachPhoto', 'applyTranscript', 'storeBatch', 'saveCandidates', 'confirmBatch', 'createMuseum', 'updateEvent', 'withdrawEvent'];
+const METHODS = ['savePerson', 'createRecord', 'createGuidedRecord', 'saveGuidedDraft', 'setGuidedSmart', 'setInterviewStage', 'removeStoryPhoto', 'appendGuidedAnswer', 'appendGuidedQuestion', 'saveNextQuestion', 'setStoryQuestion', 'saveRecord', 'attachAudio', 'attachPhoto', 'attachAttachment', 'removeAttachment', 'applyTranscript', 'storeBatch', 'saveCandidates', 'confirmBatch', 'createMuseum', 'updateEvent', 'withdrawEvent'];
 METHODS.push('createRevisionDraft', 'saveRevisionProposal', 'applyRevision');
 function failure(code, message) { const e = new Error(message); e.code = code; throw e; }
 function applyOperation(state, operation) {

@@ -42,7 +42,7 @@ async function catalog(store, id, userId) {
           permission,
           claimed: !!identity,
           isSelf: identity === userId,
-          canInvite: !identity && member.role === 'owner',
+          canInvite: !identity && !head.person.deceased && member.role === 'owner',
           ownRecordIds:
             permission === 'contribute'
               ? Object.keys(head.recordAuthors || {}).filter((k) => head.recordAuthors[k] === userId)

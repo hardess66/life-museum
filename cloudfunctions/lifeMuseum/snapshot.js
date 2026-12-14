@@ -20,6 +20,7 @@ function validateSnapshot(input, personId) {
   unique(state.events);
   for (const r of records.values()) {
     if (!['text', 'voice'].includes(r.sourceType) || typeof r.currentText !== 'string' || r.currentText.length > 10000) bad();
+    if (r.attachments !== undefined && (!Array.isArray(r.attachments) || r.attachments.length > 6)) bad();
     r.personId = personId;
   }
   for (const b of batches.values()) {

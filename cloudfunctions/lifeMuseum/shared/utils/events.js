@@ -13,6 +13,7 @@ function validateEvent(event, input) {
   if (typeof input !== 'string' || !input.includes(event.evidenceQuote)) fail('原文依据必须是本次记录中的连续原文');
   if (typeof event.type !== 'string' || !event.type.trim() || event.type.length > 30) fail('事件类型请填写 1–30 字');
   if (event.location !== null && (typeof event.location !== 'string' || event.location.length > 200)) fail('地点格式不正确');
+  if (event.isMilestone !== undefined && typeof event.isMilestone !== 'boolean') fail('里程碑标记格式不正确');
   ['people', 'issues'].forEach(k => {
     if (!Array.isArray(event[k]) || event[k].length > 30 || event[k].some(x => typeof x !== 'string' || x.length > 300)) fail('人物或待核对信息格式不正确');
   });

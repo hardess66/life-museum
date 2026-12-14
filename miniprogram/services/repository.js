@@ -61,22 +61,48 @@ function createRepository(storage, options = {}) {
         const name = String(data.name || '').trim();
         if (!name || name.length > 30) error('VALIDATION_ERROR', '请输入 1–30 字的姓名或称谓');
         const old = s.person || {};
+        const today = new Date();
+        const currentDate = [today.getFullYear(), String(today.getMonth()+1).padStart(2,'0'), String(today.getDate()).padStart(2,'0')].join('-');
+        function parseFlexibleDate(raw, label) {
+          const text = String(raw || '').trim();
+          if (!text) return { date: '', year: null };
+          const year = Number(text.slice(0, 4));
+          if (!/^\d{4}(?:-\d{2}-\d{2})?$/.test(text) || !year || year > today.getFullYear()) error('VALIDATION_ERROR', label + '请填写年份或年-月-日');
+          if (text.length > 4) {
+            const parsed = new Date(text + 'T00:00:00Z');
+            if (!Number.isFinite(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== text || text > currentDate) error('VALIDATION_ERROR', '请填写有效的' + label);
+          }
+          return { date: text, year };
+        }
         let birthDate = data.birthDate === undefined ? String(old.birthDate || old.birthYear || '') : String(data.birthDate || '').trim();
         if (data.birthDate === undefined && data.birthYear !== undefined && String(data.birthYear || '') !== birthDate.slice(0,4)) birthDate = String(data.birthYear || '');
         if (data.birthDate === undefined && /^\d{1,3}$/.test(birthDate)) birthDate = birthDate.padStart(4,'0');
-        const birthYear = birthDate ? Number(birthDate.slice(0,4)) : null;
-        const today = new Date();
-        if (birthDate && (!/^\d{4}(?:-\d{2}-\d{2})?$/.test(birthDate) || !birthYear || birthYear > today.getFullYear())) error('VALIDATION_ERROR', '出生日期请填写年份或年-月-日');
-        if (birthDate.length > 4) {
-          const date = new Date(birthDate + 'T00:00:00Z');
-          const currentDate = [today.getFullYear(), String(today.getMonth()+1).padStart(2,'0'), String(today.getDate()).padStart(2,'0')].join('-');
-          if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0,10) !== birthDate || birthDate > currentDate) error('VALIDATION_ERROR', '请填写有效的出生日期');
-        }
+        const birth = parseFlexibleDate(birthDate, '出生日期');
+        let deathDate = data.deathDate === undefined ? String(old.deathDate || old.deathYear || '') : String(data.deathDate || '').trim();
+        if (data.deathDate === undefined && data.deathYear !== undefined && String(data.deathYear || '') !== deathDate.slice(0,4)) deathDate = String(data.deathYear || '');
+        const death = parseFlexibleDate(deathDate, '逝世日期');
+        if (birth.year && death.year && death.year < birth.year) error('VALIDATION_ERROR', '逝世年份不能早于出生年份');
+        if (birth.date.length === 10 && death.date.length === 10 && death.date < birth.date) error('VALIDATION_ERROR', '逝世日期不能早于出生日期');
         const gender = data.gender === undefined ? old.gender || '' : data.gender;
-        const deceased = data.deceased === undefined ? !!old.deceased : data.deceased;
+        const deceased = data.deceased === undefined ? (death.date ? true : !!old.deceased) : data.deceased;
         if (!['', 'male', 'female'].includes(gender) || typeof deceased !== 'boolean') error('VALIDATION_ERROR', '人物资料格式不正确');
-        if (String(data.bio || '').length > 300) error('VALIDATION_ERROR', '简介最多 300 字');
-        s.person = Object.assign({}, s.person || { id: uid('person'), createdAt: clock() }, { name, birthYear, birthDate, gender, deceased, bio: String(data.bio || ''), updatedAt: clock() });
+        const birthPlace = data.birthPlace === undefined ? String(old.birthPlace || '') : String(data.birthPlace || '').trim();
+        if (birthPlace.length > 100) error('VALIDATION_ERROR', '出生地最多 100 字');
+        const occupation = data.occupation === undefined ? String(old.occupation || '') : String(data.occupation || '').trim();
+        if (occupation.length > 60) error('VALIDATION_ERROR', '职业最多 60 字');
+        let identityTags = old.identityTags || [];
+        if (data.identityTags !== undefined) {
+          if (!Array.isArray(data.identityTags)) error('VALIDATION_ERROR', '身份标签格式不正确');
+          identityTags = [...new Set(data.identityTags.map(t => String(t || '').trim()).filter(Boolean))];
+          if (identityTags.length > 12 || identityTags.some(t => t.length > 20)) error('VALIDATION_ERROR', '最多选择 12 个身份标签，每个不超过 20 字');
+        }
+        const bio = data.bio === undefined ? String(old.bio || '') : String(data.bio || '');
+        if (bio.length > 2000) error('VALIDATION_ERROR', '简介与生平最多 2000 字');
+        s.person = Object.assign({}, s.person || { id: uid('person'), createdAt: clock() }, {
+          name, birthYear: birth.year, birthDate: birth.date,
+          deathYear: deceased ? death.year : null, deathDate: deceased ? death.date : '',
+          gender, deceased, birthPlace, occupation, identityTags, bio, updatedAt: clock()
+        });
         return s.person;
       });
     },
@@ -314,6 +340,29 @@ function createRepository(storage, options = {}) {
         r.updatedAt = clock(); r.savedAt = r.savedAt || clock(); refreshStatus(s, r); return r;
       });
     },
+    attachAttachment(id, attachment) {
+      return transaction(s => {
+        const r = recordIn(s, id);
+        if (!attachment || !/^asset_[a-zA-Z0-9_-]+$/.test(attachment.assetId || '') || typeof attachment.fileID !== 'string' || !attachment.fileID.startsWith('cloud://')) error('INVALID_ASSET', '附件尚未上传完成');
+        const kind = attachment.kind;
+        if (!['photo', 'video', 'audio', 'document'].includes(kind)) error('VALIDATION_ERROR', '不支持的附件类型');
+        const name = String(attachment.name || '附件').trim().slice(0, 120);
+        const size = Number(attachment.size) || 0;
+        const duration = Number(attachment.duration) || 0;
+        r.attachments = r.attachments || [];
+        if (r.attachments.some(a => a.assetId === attachment.assetId)) return r;
+        if (r.attachments.length >= 6) error('VALIDATION_ERROR', '每段记录最多添加 6 个附件');
+        r.attachments.push({ assetId: attachment.assetId, fileID: attachment.fileID, kind, name, size, duration });
+        r.updatedAt = clock(); r.savedAt = r.savedAt || clock(); refreshStatus(s, r); return r;
+      });
+    },
+    removeAttachment(id, assetId) {
+      return transaction(s => {
+        const r = recordIn(s, id);
+        r.attachments = (r.attachments || []).filter(a => a.assetId !== assetId);
+        r.updatedAt = clock(); return r;
+      });
+    },
     removeStoryPhoto(eventId, assetId) {
       return transaction(s => {
         const event = s.events.find(e => e.id === eventId && e.status === 'confirmed');
@@ -429,7 +478,7 @@ function createRepository(storage, options = {}) {
         if (!target) error('NOT_FOUND', '这段补充已不存在');
         const b = batchIn(s, target.batchId);
         const updated = Object.assign({}, target);
-        ['title', 'time', 'location', 'summary', 'type', 'people'].forEach(k => { if (fields[k] !== undefined) updated[k] = clone(fields[k]); });
+        ['title', 'time', 'location', 'summary', 'type', 'people', 'isMilestone'].forEach(k => { if (fields[k] !== undefined) updated[k] = clone(fields[k]); });
         validateEvent(updated, b.inputTextSnapshot); Object.assign(target, updated);
         e.revision = storyRevision(e) + 1; e.updatedAt = clock(); return e;
       });

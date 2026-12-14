@@ -112,6 +112,75 @@ function createAdapter(env = process.env) {
       if (!choice || choice.finish_reason !== 'stop' || !choice.message || choice.message.refusal || !choice.message.parsed) throw new AppError('AI_INCOMPLETE', 'AI 未返回完整整理结果，可能被拒绝或截断，请重试', 502);
       const events = validateOutput(choice.message.parsed, input.text).events;
       return validateOutput({ events: normalizeRelativeEvents(events, input.timeContext) }, input.text).events;
+    },
+    async draftBio(input) {
+      needClient();
+      const result = await client.chat.completions.create({
+        model: textModel,
+        messages: [
+          {
+            role: 'system',
+            content:
+              '你是人生博物馆的传记编辑。请严格依据提供的人物资料与已入馆故事，起草一段温和克制、平实准确的中文人物生平初稿（200–600 字，不超过 1500 字）。严禁编造任何未提供的年份、职业、地点、荣誉或亲属关系；无事实处留白不臆测。只输出纯正文，不要标题和解释。'
+          },
+          { role: 'user', content: JSON.stringify(input) }
+        ],
+        enable_thinking: false,
+        stream: false,
+        max_completion_tokens: 1500
+      });
+      const choice = result.choices && result.choices[0];
+      const text = choice && choice.message && typeof choice.message.content === 'string' ? choice.message.content.trim() : '';
+      if (!text) throw new AppError('AI_INCOMPLETE', '暂未生成生平初稿，请稍后重试', 502);
+      return text.slice(0, 1800);
+    },
+    async draftMotto(input) {
+      needClient();
+      const result = await client.chat.completions.create({
+        model: textModel,
+        messages: [
+          {
+            role: 'system',
+            content:
+              '你是家族记忆整理员。根据用户提供的家庭聊天或记录，提炼简洁真挚的家风家训、祖籍与迁徙史草稿，返回 JSON：{"motto":"","ancestralHome":"","migrationHistory":""}。严禁编造未提及的事实。'
+          },
+          { role: 'user', content: JSON.stringify(input) }
+        ],
+        response_format: { type: 'json_object' },
+        enable_thinking: false,
+        stream: false,
+        max_completion_tokens: 1000
+      });
+      const choice = result.choices && result.choices[0];
+      const parsed = choice && choice.message && choice.message.content ? JSON.parse(choice.message.content) : {};
+      return {
+        motto: String(parsed.motto || '').trim().slice(0, 1000),
+        ancestralHome: String(parsed.ancestralHome || '').trim().slice(0, 100),
+        migrationHistory: String(parsed.migrationHistory || '').trim().slice(0, 2000)
+      };
+    },
+    async ocrImage(buffer) {
+      needClient();
+      const visionModel = (env.AI_VISION_MODEL || '').trim() || 'qwen-vl-ocr-latest';
+      const dataUrl = 'data:image/jpeg;base64,' + buffer.toString('base64');
+      const result = await client.chat.completions.create({
+        model: visionModel,
+        messages: [
+          {
+            role: 'user',
+            content: [
+              { type: 'image_url', image_url: { url: dataUrl } },
+              { type: 'text', text: '请逐字准确识别图中的全部中文和标点，保留自然段落，不要总结、改写或添加额外说明。' }
+            ]
+          }
+        ],
+        stream: false,
+        max_completion_tokens: 4000
+      });
+      const choice = result.choices && result.choices[0];
+      const text = choice && choice.message && typeof choice.message.content === 'string' ? choice.message.content.trim() : '';
+      if (!text) throw new AppError('AI_INCOMPLETE', '未能从图片中识别到文字，请拍摄清晰后重试', 502);
+      return text.slice(0, 30000);
     }
   };
 }

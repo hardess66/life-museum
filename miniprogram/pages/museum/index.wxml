@@ -2,7 +2,7 @@
   <button wx:if="{{showHomeLink}}" class="home-link" bindtap="begin"><image class="back-icon" src="/assets/ui/chevron-muted.png" mode="aspectFit" aria-hidden="true" />回到对话</button>
   <view class="switch">
     <view class="switch-glider {{view === 'family' ? 'at-right' : ''}}" aria-hidden="true"></view>
-    <button data-view="mine" bindtap="switchView" hover-class="none" class="switch-tab {{view === 'mine' ? 'active' : ''}}">我的</button>
+    <button data-view="mine" bindtap="switchView" hover-class="none" class="switch-tab {{view === 'mine' ? 'active' : ''}}">当前人物</button>
     <button data-view="family" bindtap="switchView" hover-class="none" class="switch-tab {{view === 'family' ? 'active' : ''}}">家人</button>
   </view>
   <scroll-view wx:if="{{familyTabs.length}}" scroll-x class="family-filter" enable-flex>
@@ -11,78 +11,167 @@
       <button wx:for="{{familyTabs}}" wx:key="id" class="filter-chip {{filterPersonId === item.id ? 'active' : ''}}" data-id="{{item.id}}" bindtap="filterPerson">{{item.name}}</button>
     </view>
   </scroll-view>
-  <view wx:if="{{featureTitle && !loading}}" class="feature">{{featureTitle}}</view>
-  <view wx:if="{{error}}" class="error">{{error}}<button bindtap="reload">重试</button></view>
 
-  <view wx:if="{{loading && !cards.length}}" class="skeleton-list" aria-label="正在加载故事">
-    <view wx:for="{{[1, 2]}}" wx:key="*this" class="timeline-row skeleton-row">
-      <view class="when"><view class="sk-block sk-date"></view><view class="sk-block sk-year"></view></view>
-      <view class="track track-first track-last"><view class="node sk-node"></view></view>
-      <view class="story-card sk-card">
-        <view class="sk-block sk-title"></view>
-        <view class="sk-block sk-line"></view>
-        <view class="sk-block sk-line sk-short"></view>
-      </view>
+  <view wx:if="{{memorialPerson}}" class="memorial-banner">
+    <view class="row between">
+      <view class="subheading memorial-title">追思纪念 · {{memorialPerson.name}}</view>
+      <text wx:if="{{memorialPerson.span}}" class="pill">{{memorialPerson.span}}</text>
+    </view>
+    <view wx:if="{{memorialPerson.occupation || memorialPerson.birthPlace}}" class="muted small">
+      {{memorialPerson.birthPlace}}{{memorialPerson.birthPlace && memorialPerson.occupation ? ' · ' : ''}}{{memorialPerson.occupation}}
+    </view>
+    <view wx:if="{{memorialPerson.identityTags.length}}" class="people-tags">
+      <text wx:for="{{memorialPerson.identityTags}}" wx:key="*this" class="person-pill">{{item}}</text>
+    </view>
+    <view wx:if="{{memorialPerson.bio}}" class="memorial-bio pre">{{memorialPerson.bio}}</view>
+    <view class="memorial-links">
+      <button class="secondary memorial-link-btn" data-mode="moments" bindtap="switchMode">温暖瞬间</button>
+      <button class="secondary memorial-link-btn" data-page="memorials" bindtap="openSubFeature">纪念文集</button>
     </view>
   </view>
 
-  <view wx:elif="{{!cards.length && !error}}" class="empty museum-empty">
-    <view class="subheading">{{view === 'mine' ? '还没有入馆的故事' : '暂无可查看的家人故事'}}</view>
-    <button wx:if="{{view === 'mine'}}" class="primary section" bindtap="begin">去记录一段故事</button>
+  <view class="mode-bar">
+    <button class="mode-chip {{mode === 'timeline' ? 'active' : ''}}" data-mode="timeline" bindtap="switchMode">时间轴</button>
+    <button class="mode-chip {{mode === 'moments' ? 'active' : ''}}" data-mode="moments" bindtap="switchMode">温暖瞬间</button>
   </view>
 
-  <view class="chronology" wx:if="{{cards.length}}">
-    <block wx:for="{{cards}}" wx:key="key">
-      <view wx:if="{{item.heading}}" class="decade">{{item.heading}}</view>
-      <view class="timeline-row">
-        <view class="when">
-          <view class="when-primary">{{item.datePrimary}}</view>
-          <view wx:if="{{item.dateSecondary}}" class="when-sub">{{item.dateSecondary}}</view>
-          <view wx:if="{{item.age}}" class="when-age">{{item.age}}</view>
+  <scroll-view scroll-x class="feature-strip" enable-flex>
+    <view class="feature-strip-row">
+      <button class="strip-btn" data-page="memorials" bindtap="openSubFeature"><image class="strip-icon" src="/assets/ui/file-ink.png" mode="aspectFit" aria-hidden="true" /><text>纪念文集</text></button>
+      <button class="strip-btn" data-page="voice-box" bindtap="openSubFeature"><image class="strip-icon" src="/assets/ui/mic-ink.png" mode="aspectFit" aria-hidden="true" /><text>留声匣</text></button>
+      <button class="strip-btn" data-page="photo-axis" bindtap="openSubFeature"><image class="strip-icon" src="/assets/ui/history-ink.png" mode="aspectFit" aria-hidden="true" /><text>岁月轴</text></button>
+      <button class="strip-btn" data-page="migration-map" bindtap="openSubFeature"><image class="strip-icon" src="/assets/ui/map-ink.png" mode="aspectFit" aria-hidden="true" /><text>迁徙图</text></button>
+      <button class="strip-btn" data-page="family-hall" bindtap="openSubFeature"><image class="strip-icon" src="/assets/ui/family-ink.png" mode="aspectFit" aria-hidden="true" /><text>家庭馆</text></button>
+    </view>
+  </scroll-view>
+
+  <view wx:if="{{featureTitle && !loading && mode === 'timeline'}}" class="feature">{{featureTitle}}</view>
+  <view wx:if="{{error}}" class="error">{{error}}<button bindtap="reload">重试</button></view>
+
+  <block wx:if="{{mode === 'moments'}}">
+    <view class="moments-head">
+      <view class="subheading">温暖瞬间印象墙</view>
+      <button class="primary moment-add-btn" bindtap="toggleMomentForm">{{showMomentForm ? '收起' : '记一条印象'}}</button>
+    </view>
+    <view wx:if="{{showMomentForm}}" class="card moment-form">
+      <text class="label">记录人身份（选填）</text>
+      <input value="{{momentRole}}" maxlength="20" data-field="momentRole" bindinput="inputMoment" placeholder="如：女儿、孙子、老伴、老同事"/>
+      <text class="label">印象标签</text>
+      <view class="mood-row">
+        <button wx:for="{{moodTags}}" wx:key="*this" class="filter-chip {{momentMood === item ? 'active' : ''}}" data-mood="{{item}}" bindtap="pickMood">{{item}}</button>
+      </view>
+      <text class="label">深刻瞬间</text>
+      <textarea value="{{momentContent}}" maxlength="500" data-field="momentContent" bindinput="inputMoment" placeholder="无需填日期，写下最难忘的一个瞬间或小习惯"/>
+      <button class="primary section" bindtap="saveMoment" loading="{{momentBusy}}" disabled="{{momentBusy}}">贴上印象墙</button>
+    </view>
+    <view wx:if="{{momentsLoading && !moments.length}}" class="muted small">正在读取温暖瞬间…</view>
+    <view wx:elif="{{!moments.length}}" class="empty museum-empty">
+      <view class="subheading">还没有温暖瞬间</view>
+      <button class="primary section" bindtap="toggleMomentForm">写下第一条印象</button>
+    </view>
+    <view wx:else class="moment-wall">
+      <view wx:for="{{moments}}" wx:key="id" class="moment-card">
+        <view class="row between">
+          <text wx:if="{{item.moodTag}}" class="pill">{{item.moodTag}}</text>
+          <text wx:if="{{item.canDelete}}" class="danger small" data-id="{{item.id}}" bindtap="deleteMoment">删除</text>
         </view>
-        <view class="track {{item.firstInGroup ? 'track-first' : ''}} {{item.lastInGroup ? 'track-last' : ''}}">
-          <view class="node"></view>
-        </view>
-        <view class="story-card" hover-class="card-pressed" data-person="{{item.personId}}" data-id="{{item.id}}" bindtap="detail">
-          <view wx:if="{{view === 'family'}}" class="author-row">
-            <view class="author-avatar">{{item.personName[0]}}</view>
-            <text class="author-name">{{item.personName}}</text>
-          </view>
-          <view class="card-title">{{item.title}}</view>
-          <view class="excerpt">{{item.summary}}</view>
-          <view wx:if="{{item.peopleList && item.peopleList.length}}" class="people-tags">
-            <text wx:for="{{item.peopleList}}" wx:for-item="personTag" wx:key="*this" class="person-pill">{{personTag}}</text>
-          </view>
-          <view wx:elif="{{item.people}}" class="people-tags">
-            <text class="person-pill">{{item.people}}</text>
-          </view>
-          <view wx:if="{{item.photos.length}}" class="tiles tiles-{{item.photos.length}}">
-            <view wx:for="{{item.photos}}" wx:for-item="photo" wx:for-index="j" wx:key="*this" class="tile">
-              <image wx:if="{{item.urls[j]}}" class="tile-img {{item.loaded && item.loaded[j] ? 'is-loaded' : ''}}" src="{{item.urls[j]}}" mode="aspectFill" data-index="{{index}}" data-photo="{{j}}" bindload="imageLoaded" />
-            </view>
-          </view>
-          <view class="social">
-            <button catchtap="like" data-index="{{index}}" class="social-btn {{item.liked ? 'liked' : ''}} {{item.justLiked ? 'just-liked' : ''}}">
-              <image src="/assets/ui/good-{{item.liked ? 'ink' : 'muted'}}.png" mode="aspectFit" aria-hidden="true" />
-              <text>{{item.liked ? '已赞' : '点赞'}}</text>
-            </button>
-            <button data-person="{{item.personId}}" data-id="{{item.id}}" catchtap="detail" class="social-btn">
-              <image src="/assets/ui/comment-muted.png" mode="aspectFit" aria-hidden="true" />
-              <text>{{item.count ? '评论 ' + item.count : '评论'}}</text>
-            </button>
-          </view>
-          <view wx:if="{{item.likeCount || (item.comments && item.comments.length)}}" class="feedback">
-            <view wx:if="{{item.likeCount}}" class="feedback-likes {{item.comments && item.comments.length ? 'has-comments' : ''}}">
-              <image class="feedback-like-icon" src="/assets/ui/good-ink.png" mode="aspectFit" aria-hidden="true" />
-              <text class="feedback-names">{{item.likeLabel}}</text>
-            </view>
-            <view wx:for="{{item.comments}}" wx:for-item="comment" wx:key="id" class="feedback-comment">
-              <text class="comment-author">{{comment.authorName}}</text>
-              <text>：{{comment.text || '语音留言'}}</text>
-            </view>
-          </view>
+        <view class="moment-body pre">{{item.content}}</view>
+        <view class="moment-footer">{{item.authorRole ? item.authorRole + ' 记' : item.authorName + ' 记'}}</view>
+      </view>
+    </view>
+  </block>
+
+  <block wx:else>
+    <view wx:if="{{loading && !cards.length}}" class="skeleton-list" aria-label="正在加载故事">
+      <view wx:for="{{[1, 2]}}" wx:key="*this" class="timeline-row skeleton-row">
+        <view class="when"><view class="sk-block sk-date"></view><view class="sk-block sk-year"></view></view>
+        <view class="track track-first track-last"><view class="node sk-node"></view></view>
+        <view class="story-card sk-card">
+          <view class="sk-block sk-title"></view>
+          <view class="sk-block sk-line"></view>
+          <view class="sk-block sk-line sk-short"></view>
         </view>
       </view>
-    </block>
+    </view>
+
+    <view wx:elif="{{!cards.length && !error}}" class="empty museum-empty">
+      <view class="subheading">{{view === 'mine' ? '还没有入馆的故事' : '暂无可查看的家人故事'}}</view>
+      <button wx:if="{{view === 'mine'}}" class="primary section" bindtap="begin">去记录一段故事</button>
+    </view>
+
+    <view class="chronology" wx:if="{{cards.length}}">
+      <block wx:for="{{cards}}" wx:key="key">
+        <view wx:if="{{item.heading}}" class="decade">{{item.heading}}</view>
+        <view class="timeline-row">
+          <view class="when">
+            <view class="when-primary">{{item.datePrimary}}</view>
+            <view wx:if="{{item.dateSecondary}}" class="when-sub">{{item.dateSecondary}}</view>
+            <view wx:if="{{item.age}}" class="when-age">{{item.age}}</view>
+          </view>
+          <view class="track {{item.firstInGroup ? 'track-first' : ''}} {{item.lastInGroup ? 'track-last' : ''}}">
+            <view class="node {{item.isMilestone ? 'milestone-node' : ''}}"></view>
+          </view>
+          <view class="story-card" hover-class="card-pressed" data-person="{{item.personId}}" data-id="{{item.id}}" bindtap="detail">
+            <view wx:if="{{view === 'family'}}" class="author-row">
+              <view class="author-avatar">{{item.personName[0]}}</view>
+              <text class="author-name">{{item.personName}}</text>
+            </view>
+            <view class="card-title-row">
+              <text class="card-title">{{item.title}}</text>
+              <text wx:if="{{item.isMilestone}}" class="milestone-tag">里程碑</text>
+            </view>
+            <view class="excerpt">{{item.summary}}</view>
+            <view wx:if="{{item.peopleList && item.peopleList.length}}" class="people-tags">
+              <text wx:for="{{item.peopleList}}" wx:for-item="personTag" wx:key="*this" class="person-pill">{{personTag}}</text>
+            </view>
+            <view wx:elif="{{item.people}}" class="people-tags">
+              <text class="person-pill">{{item.people}}</text>
+            </view>
+            <view wx:if="{{item.photos.length}}" class="tiles tiles-{{item.photos.length}}">
+              <view wx:for="{{item.photos}}" wx:for-item="photo" wx:for-index="j" wx:key="*this" class="tile">
+                <image wx:if="{{item.urls[j]}}" class="tile-img {{item.loaded && item.loaded[j] ? 'is-loaded' : ''}}" src="{{item.urls[j]}}" mode="aspectFill" data-index="{{index}}" data-photo="{{j}}" bindload="imageLoaded" />
+              </view>
+            </view>
+            <view class="social">
+              <button wx:if="{{item.hasVoice}}" catchtap="playCardVoice" data-index="{{index}}" class="social-btn {{playingCardKey === item.key ? 'liked' : ''}}">
+                <image src="/assets/ui/{{playingCardKey === item.key ? 'stop-ink' : 'mic-muted'}}.png" mode="aspectFit" aria-hidden="true" />
+                <text>{{playingCardKey === item.key ? '停止原声' : '听原声'}}</text>
+              </button>
+              <button catchtap="like" data-index="{{index}}" class="social-btn {{item.liked ? 'liked' : ''}} {{item.justLiked ? 'just-liked' : ''}}">
+                <image src="/assets/ui/good-{{item.liked ? 'ink' : 'muted'}}.png" mode="aspectFit" aria-hidden="true" />
+                <text>{{item.liked ? '已赞' : '点赞'}}</text>
+              </button>
+              <button data-person="{{item.personId}}" data-id="{{item.id}}" catchtap="detail" class="social-btn">
+                <image src="/assets/ui/comment-muted.png" mode="aspectFit" aria-hidden="true" />
+                <text>{{item.count ? '评论 ' + item.count : '评论'}}</text>
+              </button>
+            </view>
+            <view wx:if="{{item.likeCount || (item.comments && item.comments.length)}}" class="feedback">
+              <view wx:if="{{item.likeCount}}" class="feedback-likes {{item.comments && item.comments.length ? 'has-comments' : ''}}">
+                <image class="feedback-like-icon" src="/assets/ui/good-ink.png" mode="aspectFit" aria-hidden="true" />
+                <text class="feedback-names">{{item.likeLabel}}</text>
+              </view>
+              <view wx:for="{{item.comments}}" wx:for-item="comment" wx:key="id" class="feedback-comment">
+                <text class="comment-author">{{comment.authorName}}</text>
+                <text>：{{comment.text || '语音留言'}}</text>
+              </view>
+            </view>
+          </view>
+        </view>
+      </block>
+    </view>
+  </block>
+
+  <button class="fab-add primary" bindtap="openQuickMenu" aria-label="快捷记录与添加"><image class="ui-icon" src="/assets/ui/add-white.png" mode="aspectFit" aria-hidden="true" /></button>
+
+  <view wx:if="{{showQuickMenu}}" class="quick-mask" bindtap="closeQuickMenu" catchtouchmove="blockTouch">
+    <view class="quick-sheet" catchtap="blockTouch">
+      <view class="subheading">快捷记录</view>
+      <button class="secondary quick-item" data-action="moment" bindtap="quickAction">记温暖瞬间</button>
+      <button class="secondary quick-item" data-action="memorial" bindtap="quickAction">写纪念文章</button>
+      <button class="secondary quick-item" data-action="milestone" bindtap="quickAction">补人生节点</button>
+      <button class="secondary quick-item" data-action="relation" bindtap="quickAction">加家人关系</button>
+      <button class="quick-cancel" bindtap="closeQuickMenu">取消</button>
+    </view>
   </view>
 </view>

@@ -1,16 +1,88 @@
 <view class="page" style="{{readingStyle}}">
-  <view class="heading">{{creating ? (placeholder ? '补全家人资料' : '添加家人') : '编辑资料'}}</view>
+  <view class="heading">{{creating ? (placeholder ? '补全家人资料' : '添加家人') : '人物资料库'}}</view>
   <view class="card">
-    <text class="label">姓名</text><input value="{{name}}" maxlength="30" data-field="name" bindinput="input"/>
-    <text class="label">性别</text><picker range="{{genders}}" value="{{genderIndex}}" data-field="genderIndex" bindchange="choose"><view class="relation-picker">{{genders[genderIndex]}}</view></picker>
-    <text class="label">出生日期</text><input value="{{birthDate}}" maxlength="10" data-field="birthDate" bindinput="input" placeholder="例如 1958 或 1958-08-16"/>
-    <view class="row between section"><text>已故</text><switch checked="{{deceased}}" data-field="deceased" bindchange="input" aria-label="已故"/></view>
-    <text class="label">简介</text><textarea value="{{bio}}" maxlength="300" data-field="bio" bindinput="input"/>
+    <text class="label">姓名</text><input value="{{name}}" maxlength="30" data-field="name" bindinput="input" placeholder="必填"/>
+    <block wx:if="{{creating && !placeholder && people.length}}">
+      <text class="label">给谁添加家人</text><picker range="{{people}}" range-key="name" value="{{targetIndex}}" data-field="targetIndex" bindchange="choose"><view class="relation-picker">{{people[targetIndex].name}}</view></picker>
+      <text class="label">新家人是这位家人的</text><picker range="{{options}}" value="{{relationIndex}}" data-field="relationIndex" bindchange="choose"><view class="relation-picker">{{options[relationIndex] || '选择关系'}}</view></picker>
+      <picker wx:if="{{relationIndex >= 0 && relationIndex !== 2 && relationIndex !== 5}}" range="{{kinds}}" value="{{kindIndex}}" data-field="kindIndex" bindchange="choose"><view class="relation-picker">{{kinds[kindIndex]}}</view></picker>
+    </block>
+    <button wx:if="{{creating}}" class="secondary section" bindtap="toggleMoreFields">{{showMoreFields ? '收起选填资料' : '补充更多资料（选填）'}}</button>
+    <block wx:if="{{showMoreFields}}">
+      <text class="label">性别</text><picker range="{{genders}}" value="{{genderIndex}}" data-field="genderIndex" bindchange="choose"><view class="relation-picker">{{genders[genderIndex]}}</view></picker>
+      <text class="label">出生日期</text><input value="{{birthDate}}" maxlength="10" data-field="birthDate" bindinput="input" placeholder="例如 1958 或 1958-08-16"/>
+      <view class="row between section"><text>已故</text><switch checked="{{deceased}}" data-field="deceased" bindchange="input" aria-label="已故"/></view>
+      <block wx:if="{{deceased}}">
+        <text class="label">逝世日期</text><input value="{{deathDate}}" maxlength="10" data-field="deathDate" bindinput="input" placeholder="例如 2022 或 2022-05-10"/>
+      </block>
+      <text class="label">出生地</text><input value="{{birthPlace}}" maxlength="100" data-field="birthPlace" bindinput="input" placeholder="例如 江苏苏州"/>
+      <text class="label">职业</text><input value="{{occupation}}" maxlength="60" data-field="occupation" bindinput="input" placeholder="例如 中学语文教师"/>
+      <text class="label">身份标签（可多选）</text>
+      <view class="tag-grid">
+        <button wx:for="{{presetTags}}" wx:key="label" class="tag-chip {{item.selected ? 'active' : ''}}" data-tag="{{item.label}}" bindtap="toggleTag">{{item.label}}</button>
+      </view>
+      <view wx:if="{{identityTags.length}}" class="selected-tags">
+        <text wx:for="{{identityTags}}" wx:key="*this" class="pill tag-selected" data-tag="{{item}}" bindtap="toggleTag">{{item}} ×</text>
+      </view>
+      <view class="row custom-tag-row">
+        <input class="grow" value="{{customTag}}" maxlength="20" data-field="customTag" bindinput="input" placeholder="自定义标签"/>
+        <button class="secondary tag-add-btn" bindtap="addCustomTag">添加</button>
+      </view>
+      <view class="row between section-head">
+        <text class="label bio-label">生平小传</text>
+        <button wx:if="{{!creating && storyCount > 0}}" class="secondary bio-draft-btn" bindtap="draftBio" loading="{{draftingBio}}" disabled="{{draftingBio}}">AI 草拟生平</button>
+      </view>
+      <textarea value="{{bio}}" maxlength="2000" data-field="bio" bindinput="input" placeholder="记录生平经历或总结"/>
+    </block>
   </view>
-  <view wx:if="{{creating && !placeholder && people.length}}" class="card">
-    <text class="label">给谁添加家人</text><picker range="{{people}}" range-key="name" value="{{targetIndex}}" data-field="targetIndex" bindchange="choose"><view class="relation-picker">{{people[targetIndex].name}}</view></picker>
-    <text class="label">新家人是这位家人的</text><picker range="{{options}}" value="{{relationIndex}}" data-field="relationIndex" bindchange="choose"><view class="relation-picker">{{options[relationIndex] || '选择关系'}}</view></picker>
-    <picker wx:if="{{relationIndex >= 0 && relationIndex !== 2 && relationIndex !== 5}}" range="{{kinds}}" value="{{kindIndex}}" data-field="kindIndex" bindchange="choose"><view class="relation-picker">{{kinds[kindIndex]}}</view></picker>
+
+  <view wx:if="{{error}}" class="error">{{error}}</view>
+  <button class="primary" bindtap="save" loading="{{busy}}" disabled="{{busy || blocked}}">保存资料</button>
+
+  <button wx:if="{{!creating}}" class="secondary section" bindtap="openTimeline">查看关键节点时间线（{{storyCount}} 篇）</button>
+
+  <view wx:if="{{!creating && memoVisible}}" class="card section">
+    <button class="section-toggle" bindtap="toggleMemo">
+      <view class="row"><image class="ui-icon small-icon" src="/assets/ui/lock-ink.png" mode="aspectFit" aria-hidden="true" /><text class="subheading memo-heading">重要事项线索备忘</text></view>
+      <text class="muted">{{memoOpen ? '收起' : '展开'}}</text>
+    </button>
+    <block wx:if="{{memoOpen}}">
+      <view class="muted small">仅本人与指定唯一管理人可见，永不同步至家庭库；禁止填写密码、私钥、银行卡号及金额。</view>
+      <view wx:for="{{memoItems}}" wx:key="id" class="memo-item">
+        <view class="row between">
+          <text class="pill">{{item.category}}</text>
+          <text wx:if="{{memoCanEdit}}" class="danger small" data-id="{{item.id}}" bindtap="removeMemoItem">移除</text>
+        </view>
+        <view class="item-title">{{item.title}}</view>
+        <view class="muted pre">{{item.clue}}</view>
+      </view>
+      <block wx:if="{{memoCanEdit}}">
+        <text class="label">线索类型</text>
+        <picker range="{{memoCategories}}" value="{{memoCategoryIndex}}" data-field="memoCategoryIndex" bindchange="choose"><view class="relation-picker">{{memoCategories[memoCategoryIndex]}}</view></picker>
+        <text class="label">事项名称</text>
+        <input value="{{memoTitle}}" maxlength="40" data-field="memoTitle" bindinput="input" placeholder="如：手写文稿存放处 / 保单原件位置"/>
+        <text class="label">位置线索</text>
+        <textarea value="{{memoClue}}" maxlength="300" data-field="memoClue" bindinput="input" placeholder="仅填存放位置或纪念账号线索"/>
+        <button class="secondary section" bindtap="addMemoItem">加入线索列表</button>
+        <text class="label">指定唯一管理人</text>
+        <picker range="{{memoCandidates}}" range-key="name" value="{{memoManagerIndex}}" data-field="memoManagerIndex" bindchange="choose"><view class="relation-picker">{{memoCandidates[memoManagerIndex].name}}</view></picker>
+        <view wx:if="{{memoError}}" class="error">{{memoError}}</view>
+        <button class="primary section" bindtap="savePrivateMemo" loading="{{memoBusy}}" disabled="{{memoBusy}}">保存线索备忘</button>
+      </block>
+    </block>
   </view>
-  <view wx:if="{{error}}" class="error">{{error}}</view><button class="primary" bindtap="save" loading="{{busy}}" disabled="{{busy || blocked}}">保存</button>
+
+  <view wx:if="{{!creating}}" class="card section">
+    <button class="section-toggle" bindtap="toggleAuditLogs">
+      <view class="row"><image class="ui-icon small-icon" src="/assets/ui/history-ink.png" mode="aspectFit" aria-hidden="true" /><text class="subheading memo-heading">档案操作记录</text></view>
+      <text class="muted">{{auditOpen ? '收起' : '查看'}}</text>
+    </button>
+    <block wx:if="{{auditOpen}}">
+      <view wx:if="{{!auditLogs.length}}" class="muted small section">暂无档案操作记录</view>
+      <view wx:for="{{auditLogs}}" wx:key="id" class="list-row">
+        <view class="body-text">{{item.actorName}} · {{item.summary}}</view>
+        <view class="time">{{item.when}}</view>
+      </view>
+    </block>
+  </view>
 </view>

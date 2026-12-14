@@ -3,7 +3,7 @@ const { failure } = require('./shared/services/operations');
 const { permissionFor } = require('./permissions');
 const DAY = 86400000;
 
-function createGovernance({ store, id, media }) {
+function createGovernance({ store, id, media, audit }) {
   const memberKey = (familyId, userId) => id('membership', familyId + ':' + userId);
   async function member(tx, familyId, userId) {
     const row = await tx.get('memberships', memberKey(familyId, userId));
@@ -109,6 +109,8 @@ function createGovernance({ store, id, media }) {
         const head = await tx.get('people', personId);
         if (!head || head.familyId !== family.id || !family.personIds.includes(personId) || head.claimedBy)
           failure('CONFLICT', '该人物不能认领');
+        if (head.person && head.person.deceased)
+          failure('VALIDATION_ERROR', '已故亲人档案不可被认领');
         const previous = head.ownerId && (await tx.get('memberships', memberKey(family.id, head.ownerId)));
         if (previous && previous.personId === personId) failure('CONFLICT', '人物已被认领');
         await tx.set('people', personId, { ...head, claimedBy: r.userId });
@@ -160,6 +162,15 @@ function createGovernance({ store, id, media }) {
         familyIds: [...new Set([...user.familyIds, family.id])]
       });
       await tx.set('joinRequests', r.id, { ...r, status: 'approved', personId });
+      if (audit) {
+        await audit.record(tx, {
+          familyId: family.id,
+          scope: 'family',
+          actorId: userId,
+          action: 'member_approved',
+          summary: '同意了 ' + r.name + ' 加入家庭'
+        });
+      }
       return { status: 'approved' };
     });
   }
@@ -183,6 +194,15 @@ function createGovernance({ store, id, media }) {
       ownsLegacyArchives: !!next.ownsLegacyArchives
     });
     await tx.set('families', family.id, { ...family, adminId: to, handover: null });
+    if (audit) {
+      await audit.record(tx, {
+        familyId: family.id,
+        scope: 'family',
+        actorId: to,
+        action: 'family_admin_switched',
+        summary: '完成了家庭管理员交接'
+      });
+    }
   }
   async function ownsArchive(tx, me, personId) {
     const head = personId && (await tx.get('people', personId));

@@ -4,7 +4,7 @@ const { DAY } = require('./familyGovernance');
 const crypto = require('node:crypto');
 const unique = (a) => [...new Set(a)];
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-function createMerges({ store, id, governance, stateFor, writeChunks }) {
+function createMerges({ store, id, governance, stateFor, writeChunks, audit }) {
   const { familyFor, familyByCode, adminId, memberKey } = governance;
   function check(actor, expected) {
     if (actor !== expected) failure('FORBIDDEN', '请由对应家庭管理员操作');
@@ -121,12 +121,20 @@ function createMerges({ store, id, governance, stateFor, writeChunks }) {
       progress: j.index || 0,
       total: j.work ? j.work.length : 0
     };
-    if (j.status === 'pairing' && userId === j.adminA) {
+    if (j.status === 'pairing' && [j.adminA, j.adminB].includes(userId)) {
       async function profiles(f) {
         return Promise.all(
           f.personIds.map(async (key) => {
             const h = await store.get('people', key);
-            return { id: key, name: h.person.name, year: h.person.birthYear || 0 };
+            return {
+              id: key,
+              name: h.person.name,
+              year: h.person.birthYear || 0,
+              deceased: !!h.person.deceased,
+              claimedBy: h.claimedBy || '',
+              ownerId: h.ownerId || '',
+              nodeCount: h.nodeCount || 0
+            };
           })
         );
       }
@@ -149,11 +157,156 @@ function createMerges({ store, id, governance, stateFor, writeChunks }) {
                 k.name === p.name &&
                 (!k.year || !p.year || Math.abs(k.year - p.year) <= 1) &&
                 structure(treeA, k.id) === structure(treeB, p.id)
-            ) || {}
+            ) ||
+            left.find(
+              (k) => k.name === p.name && (!k.year || !p.year || Math.abs(k.year - p.year) <= 1)
+            ) ||
+            {}
           ).id || ''
       }));
+      const initialPairs = out.right
+        .filter((p) => p.recommended)
+        .reduce((acc, p) => {
+          if (!acc.some((x) => x.a === p.recommended)) acc.push({ a: p.recommended, b: p.id });
+          return acc;
+        }, []);
+      out.preview = await analyzeMergeImpact(a, b, initialPairs);
     }
     return out;
+  }
+  async function analyzeMergeImpact(a, b, pairList) {
+    const pairs = Object.fromEntries((pairList || []).map((p) => [p.b, p.a]));
+    const resolve = (key) => pairs[key] || key;
+    const [headsA, headsB, membersA, membersB] = await Promise.all([
+      Promise.all(a.personIds.map((k) => store.get('people', k))),
+      Promise.all(b.personIds.map((k) => store.get('people', k))),
+      store.all('memberships', { familyId: a.id }),
+      store.all('memberships', { familyId: b.id })
+    ]);
+    const mapA = new Map(headsA.filter(Boolean).map((h) => [h.id, h]));
+    const mapB = new Map(headsB.filter(Boolean).map((h) => [h.id, h]));
+    const pairedA = new Set((pairList || []).map((p) => p.a));
+    const pairedB = new Set((pairList || []).map((p) => p.b));
+    const conflicts = [];
+    const mergedPeople = [];
+    const visibilityImpacts = [];
+
+    for (const p of pairList || []) {
+      const dest = mapA.get(p.a);
+      const src = mapB.get(p.b);
+      if (!dest || !src) continue;
+      const claimConflict = !!(dest.claimedBy && src.claimedBy && dest.claimedBy !== src.claimedBy);
+      const nodeOverflow = (dest.nodeCount || 0) + (src.nodeCount || 0) > 100;
+      if (claimConflict) {
+        conflicts.push({
+          type: 'claim_conflict',
+          pair: p,
+          message: '「' + dest.person.name + '」在两边家庭已由不同成员认领，请先保留原档案或解除冲突后再合并'
+        });
+      }
+      if (nodeOverflow) {
+        conflicts.push({
+          type: 'node_limit',
+          pair: p,
+          message: '「' + dest.person.name + '」合并后超过 100 条故事上限，请保留为两个档案'
+        });
+      }
+      mergedPeople.push({
+        a: dest.id,
+        b: src.id,
+        leftName: dest.person.name,
+        rightName: src.person.name,
+        leftStories: dest.nodeCount || 0,
+        rightStories: src.nodeCount || 0,
+        combinedStories: (dest.nodeCount || 0) + (src.nodeCount || 0),
+        claimConflict
+      });
+      const affectedMembers = membersB
+        .filter((m) => (m.grants || {})[src.id] || src.ownerId === m.userId)
+        .length;
+      visibilityImpacts.push({
+        personId: dest.id,
+        personName: dest.person.name,
+        summary:
+          '合并后故事归入发起方档案，原另一方管理人保留贡献权限，涉及 ' +
+          (affectedMembers + membersA.filter((m) => (m.grants || {})[dest.id]).length) +
+          ' 位家庭成员的查看/协作权限'
+      });
+    }
+
+    // Check combined parent-child generation consistency & cycles
+    const treeA = treeCatalog(a);
+    const treeB = treeCatalog(b);
+    const combinedEdges = [];
+    const seen = new Set();
+    for (const e of [...(treeA.edges || []), ...(treeB.edges || [])]) {
+      const source = resolve(e.source);
+      const target = resolve(e.target);
+      if (source === target) {
+        conflicts.push({
+          type: 'kinship_conflict',
+          message: '人物配对导致自己与自己建立亲属关系，请调整配对'
+        });
+        continue;
+      }
+      const sig = e.type + ':' + (e.type === 'spouse' ? [source, target].sort() : [source, target]).join(':');
+      if (!seen.has(sig)) {
+        seen.add(sig);
+        combinedEdges.push({ ...e, source, target });
+      }
+    }
+    // BFS generation check across combined edges
+    const adj = new Map();
+    const link = (u, v, step) => {
+      if (!adj.has(u)) adj.set(u, []);
+      adj.get(u).push([v, step]);
+    };
+    for (const e of combinedEdges) {
+      const step = e.type === 'parent' ? 1 : 0;
+      link(e.source, e.target, step);
+      link(e.target, e.source, -step);
+    }
+    const levels = new Map();
+    let generationConflict = false;
+    for (const node of adj.keys()) {
+      if (levels.has(node)) continue;
+      levels.set(node, 0);
+      const q = [node];
+      for (let i = 0; i < q.length; i++) {
+        const cur = q[i];
+        for (const [next, step] of adj.get(cur) || []) {
+          const expected = levels.get(cur) + step;
+          if (!levels.has(next)) {
+            levels.set(next, expected);
+            q.push(next);
+          } else if (levels.get(next) !== expected) {
+            generationConflict = true;
+          }
+        }
+      }
+    }
+    if (generationConflict) {
+      conflicts.push({
+        type: 'kinship_conflict',
+        message: '配对后出现亲子辈分矛盾，请先保留原档案并调整人物配对后再合并'
+      });
+    }
+
+    return {
+      mergedPeople,
+      unpairedLeft: headsA.filter((h) => h && !pairedA.has(h.id)).map((h) => ({ id: h.id, name: h.person.name })),
+      unpairedRight: headsB.filter((h) => h && !pairedB.has(h.id)).map((h) => ({ id: h.id, name: h.person.name })),
+      visibilityImpacts,
+      conflicts,
+      canConfirm: conflicts.length === 0
+    };
+  }
+  async function previewMergeImpact(userId, data) {
+    const j = await jobFor(store, userId, data.id);
+    if (j.status !== 'pairing') failure('CONFLICT', '当前阶段无法预览合并影响');
+    const [a, b] = await Promise.all([store.get('families', j.a), store.get('families', j.b)]);
+    const pairList = Array.isArray(data.pairs) ? data.pairs : [];
+    return analyzeMergeImpact(a, b, pairList);
   }
   async function confirmMerge(userId, data) {
     const j = await jobFor(store, userId, data.id);
@@ -167,6 +320,11 @@ function createMerges({ store, id, governance, stateFor, writeChunks }) {
       data.pairs.some((p) => !a.personIds.includes(p.a) || !b.personIds.includes(p.b))
     )
       failure('VALIDATION_ERROR', '每个人物只能配对一次');
+    const impact = await analyzeMergeImpact(a, b, data.pairs);
+    if (impact.conflicts.length) {
+      const first = impact.conflicts[0];
+      failure(first.type === 'node_limit' ? 'NODE_LIMIT' : 'CONFLICT', first.message);
+    }
     const duplicates = await Promise.all(
       data.pairs.map(async (p) => [await store.get('people', p.a), await store.get('people', p.b)])
     );
@@ -407,6 +565,15 @@ function createMerges({ store, id, governance, stateFor, writeChunks }) {
         next.status = 'done';
         next.completedAt = Date.now();
         for (const u of [j.adminA, j.adminB]) await notify(tx, u, j.a, next, '家庭合并已完成');
+        if (audit) {
+          await audit.record(tx, {
+            familyId: j.a,
+            scope: 'family',
+            actorId: userId,
+            action: 'family_merge_done',
+            summary: '完成了家庭合并（合并后名称：' + j.name + '）'
+          });
+        }
       }
       await tx.set('merges', j.id, next);
       return { status: next.status };
@@ -564,6 +731,6 @@ function createMerges({ store, id, governance, stateFor, writeChunks }) {
       return { status: next.status };
     });
   }
-  return { startMerge, respondMerge, mergeDetail, confirmMerge, advanceMerge: advance, revertMerge };
+  return { startMerge, respondMerge, mergeDetail, previewMergeImpact, confirmMerge, advanceMerge: advance, revertMerge };
 }
 module.exports = { createMerges };

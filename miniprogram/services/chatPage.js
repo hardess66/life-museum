@@ -3,7 +3,9 @@ const { readablePage, read: readPreferences } = require('./reading');
 const { getRepository } = require('./repository');
 const { editorDefinition } = require('./storyEditor');
 const { guard } = require('../utils/page');
-const { nextInterview, isPauseRequest, voiceSources } = require('./guidance');
+const { nextInterview, isPauseRequest, isFinishRequest, hasTimeCue, voiceSources } = require('./guidance');
+const { modal } = require('../utils/page');
+const { uid } = require('./repository');
 const inlineVoice = require('./guidedVoice');
 const api = require('./apiClient');
 const { updateView } = require('../utils/view');
@@ -33,6 +35,15 @@ module.exports = function chatPage() {
       data: Object.assign({}, base.data, inlineVoice.data, {
         sidebarOpen: false,
         history: [],
+        activeHistory: [],
+        archivedHistory: [],
+        showArchivedHistory: false,
+        canCleanDrafts: false,
+        attachTrayOpen: false,
+        attachBusy: false,
+        attachments: [],
+        earlyStopPrompt: false,
+        syncToFamilyChecked: false,
         recommendations: [],
         emptyChat: true,
         syncError: '',
@@ -147,6 +158,9 @@ module.exports = function chatPage() {
         this._followTail = !animateFirst;
         this.setData({
           sidebarOpen: false,
+          attachTrayOpen: false,
+          earlyStopPrompt: false,
+          syncToFamilyChecked: false,
           celebrate: false,
           editingSegment: null,
           chooseFor: '',
@@ -195,20 +209,61 @@ module.exports = function chatPage() {
       loadHistory() {
         try {
           const state = this._repo.read();
-          const history = state.records
+          const account = require('./account');
+          const all = state.records
             .filter(
               (r) =>
                 r.guidance &&
                 !r.correction &&
-                (r.currentText.trim() || r.guidance.draft.trim() || (r.photos || []).length)
+                (r.currentText.trim() || r.guidance.draft.trim() || (r.photos || []).length || (r.attachments || []).length)
             )
             .sort((a, b) => b.updatedAt - a.updatedAt)
-            .map((r) => ({
-              id: r.id,
-              title: r.currentText.trim().slice(0, 24) || r.guidance.draft.trim().slice(0, 24) || '照片回忆',
-              active: r.id === this._id
-            }));
-          updateView(this, { history, person: state.person });
+            .map((r) => {
+              const organized = r.status === 'organized';
+              const pending = r.status === 'pending';
+              return {
+                id: r.id,
+                title:
+                  r.currentText.trim().slice(0, 22) ||
+                  r.guidance.draft.trim().slice(0, 22) ||
+                  ((r.photos || []).length ? '照片回忆' : '附件回忆'),
+                active: r.id === this._id,
+                organized,
+                statusLabel: organized ? '已入馆' : pending ? '待核对' : '未讲完',
+                canDelete: !organized && account.canDeleteRecord(r.id)
+              };
+            });
+          const activeHistory = all.filter((item) => !item.organized);
+          const archivedHistory = all.filter((item) => item.organized);
+          updateView(this, {
+            history: all,
+            activeHistory,
+            archivedHistory,
+            canCleanDrafts: activeHistory.some((item) => item.canDelete && !item.active),
+            person: state.person
+          });
+        } catch (e) {
+          this.setData({ error: e.message });
+        }
+      },
+      toggleArchivedHistory() {
+        haptics.tap();
+        this.setData({ showArchivedHistory: !this.data.showArchivedHistory });
+      },
+      async cleanDrafts() {
+        const targets = (this.data.activeHistory || []).filter((item) => item.canDelete && item.id !== this._id);
+        if (!targets.length) return;
+        const ok = await modal({
+          title: '清理未入馆废稿？',
+          content: '将删除 ' + targets.length + ' 条其他未入馆草稿，已入馆故事不受影响。',
+          confirmColor: '#a33c37'
+        });
+        if (!ok.confirm) return;
+        this.setData({ error: '' });
+        try {
+          for (const item of targets) await this._repo.deleteRecord(item.id);
+          this.loadHistory();
+          wx.showToast({ title: '已清理废稿', icon: 'success' });
         } catch (e) {
           this.setData({ error: e.message });
         }
@@ -419,13 +474,17 @@ module.exports = function chatPage() {
           {
             record: { id: record.id, status: record.status },
             photoCount: (record.photos || []).length,
+            attachments: (record.attachments || []).map((a) => ({
+              ...a,
+              kindLabel: { photo: '照片', video: '视频', audio: '音频', document: '文档' }[a.kind] || '附件'
+            })),
             text: record.currentText,
             title: record.title,
             count: record.currentText.length,
             remaining: Math.max(0, 10000 - record.currentText.length - (record.currentText ? 2 : 0)),
             messages: viewMessages,
             smart: record.guidance.smart,
-            emptyChat: !viewMessages.length && !(record.photos || []).length && !batch,
+            emptyChat: !viewMessages.length && !(record.photos || []).length && !(record.attachments || []).length && !batch,
             stage, eventId: event ? event.id : '', eventPhotoIds: event ? storyPhotoIds(state, event) : [],
             commentCard: record.guidance.comment || null,
             answerCount: messages.filter((m) => m.role === 'user' && m.kind !== 'cardCommand').length,
@@ -538,12 +597,55 @@ module.exports = function chatPage() {
       },
       async send() {
         if (this.cardBlocked() || !this.data.draft.trim()) return;
-        if (card.organizeRequest.test(this.data.draft.trim())) return this.organize();
+        const text = this.data.draft.trim();
+        if (card.organizeRequest.test(text)) return this.organize();
+        if (!this.data.preview && this.data.answerCount > 0 && isFinishRequest(text)) {
+          return this.requestEarlyStop(true);
+        }
         if (this.data.preview && !this.data.preview.confirmed && !isPauseRequest(this.data.draft)) {
-          return this.targetSegment(card.photoRequest.test(this.data.draft.trim()) ? 'photoCommand' : 'edit');
+          return this.targetSegment(card.photoRequest.test(text) ? 'photoCommand' : 'edit');
         }
         const paused = isPauseRequest(this.data.draft);
-        if (this.submitDraft() && !paused) await this.ask();
+        if (this.submitDraft() && !paused) {
+          if (this._autoArchiveAfterNext) {
+            this._autoArchiveAfterNext = false;
+            this.setData({ earlyStopPrompt: false });
+            return this.organize();
+          }
+          await this.ask();
+        }
+      },
+      async requestEarlyStop(fromPhrase = false) {
+        if (this.cardBlocked()) return;
+        if (fromPhrase && this.data.draft.trim()) {
+          this._repo.saveGuidedDraft(this._id, '');
+          this._draftSources = [];
+          this._draftDirty = false;
+          this.setData({ draft: '', hasDraft: false, voiceDraftCount: 0 });
+        }
+        const record = this._repo.read().records.find((r) => r.id === this._id);
+        if (!record || !record.currentText.trim()) {
+          this.setData({ error: '先讲一句你想留下的话，再归档故事。' });
+          return;
+        }
+        if (!hasTimeCue(record) && !this.data.earlyStopPrompt) {
+          this.setData({ earlyStopPrompt: true, attachTrayOpen: false, notice: '' });
+          this.scrollLatest();
+          return;
+        }
+        this.setData({ earlyStopPrompt: false });
+        return this.organize();
+      },
+      focusTimeSupplement() {
+        haptics.tap();
+        this._autoArchiveAfterNext = true;
+        this.setData({ earlyStopPrompt: false, inputFocus: !this.data.voiceMode });
+      },
+      forceOrganize() {
+        haptics.tap();
+        this._autoArchiveAfterNext = false;
+        this.setData({ earlyStopPrompt: false });
+        return this.organize();
       },
       skipQuestion() {
         if (!this.data.asking) return;
@@ -710,13 +812,151 @@ module.exports = function chatPage() {
         if (!this.data.voiceBusy && !this.data.photoBusy && this.flushDraft())
           openPage(this, { url: '/pages/notifications/index' });
       },
+      toggleAttachTray() {
+        if (this.cardBlocked() || this.data.attachBusy) return;
+        haptics.tap();
+        const next = !this.data.attachTrayOpen;
+        if (next) wx.hideKeyboard();
+        this.setData({ attachTrayOpen: next, inputFocus: false });
+      },
       addPhoto() {
+        this.setData({ attachTrayOpen: false });
         if (this.cardBlocked()) return;
         if (this.data.preview && !this.data.preview.confirmed && this.data.preview.candidates.length) return this.targetSegment('photo');
         if (!this.data.voiceBusy && !this.data.asking && !this.data.extracting && this.flushDraft()) {
           this.setData({ inputFocus: false });
           wx.hideKeyboard();
           this.selectComponent('#chat-photos').choose();
+        }
+      },
+      async pickAttachment(e) {
+        const kind = e.currentTarget.dataset.kind;
+        this.setData({ attachTrayOpen: false });
+        if (kind === 'photo') return this.addPhoto();
+        if (this.cardBlocked() || this.data.attachBusy || !this._id || !this.flushDraft()) return;
+        if ((this.data.attachments || []).length >= 6) {
+          this.setData({ error: '每段记录最多添加 6 个附件' });
+          return;
+        }
+        this.setData({ attachBusy: true, error: '' });
+        try {
+          let tempFilePath = '', fileName = '', size = 0, duration = 0;
+          if (kind === 'video') {
+            const res = await new Promise((resolve, reject) =>
+              wx.chooseMedia({ count: 1, mediaType: ['video'], maxDuration: 60, sourceType: ['album', 'camera'], success: resolve, fail: reject })
+            );
+            const file = res.tempFiles && res.tempFiles[0];
+            if (!file) return;
+            if (file.size > 30 * 1024 * 1024) throw new Error('视频大小不能超过 30MB');
+            tempFilePath = file.tempFilePath;
+            fileName = '视频片段.mp4';
+            size = file.size || 0;
+            duration = Math.round((file.duration || 0) * 1000);
+          } else {
+            const ext = kind === 'audio' ? ['mp3', 'm4a', 'wav'] : ['pdf', 'doc', 'docx', 'txt', 'md'];
+            const res = await new Promise((resolve, reject) =>
+              wx.chooseMessageFile({ count: 1, type: 'file', extension: ext, success: resolve, fail: reject })
+            );
+            const file = res.tempFiles && res.tempFiles[0];
+            if (!file) return;
+            const max = kind === 'audio' ? 10 * 1024 * 1024 : 15 * 1024 * 1024;
+            if (file.size > max) throw new Error(kind === 'audio' ? '音频不能超过 10MB' : '文档不能超过 15MB');
+            tempFilePath = file.path;
+            fileName = file.name || (kind === 'audio' ? '音频附件.mp3' : '文档附件');
+            size = file.size || 0;
+          }
+          await this._repo.sync();
+          const cloud = require('./cloudClient');
+          const asset = await cloud.call('reserveAsset', {
+            personId: this._personId,
+            uploadId: uid(kind),
+            kind,
+            fileName
+          });
+          const ticket = await cloud.call('assetUploadTicket', { assetId: asset.id });
+          const uploaded = await require('./cloudUpload').upload(ticket, tempFilePath);
+          const ready = await cloud.call('finalizeAsset', { assetId: asset.id, fileID: uploaded.fileID });
+          this._repo.attachAttachment(this._id, {
+            assetId: ready.id,
+            fileID: ready.fileID,
+            kind,
+            name: fileName,
+            size,
+            duration
+          });
+          await this._repo.sync();
+          if (this._active) {
+            this.reload();
+            this.scrollLatest();
+            wx.showToast({ title: '附件已添加', icon: 'success' });
+          }
+        } catch (err) {
+          if (this._active && !/cancel/i.test(err.errMsg || '')) this.setData({ error: err.message || '附件上传失败，请重试' });
+        } finally {
+          if (this._active) this.setData({ attachBusy: false });
+        }
+      },
+      async openAttachment(e) {
+        const assetId = e.currentTarget.dataset.id;
+        const item = (this.data.attachments || []).find((a) => a.assetId === assetId);
+        if (!item) return;
+        try {
+          const { url } = await require('./cloudClient').call('assetURL', { assetId });
+          if (item.kind === 'video') {
+            wx.previewMedia({ sources: [{ url, type: 'video' }] });
+          } else if (item.kind === 'audio') {
+            if (this._attachAudio) this._attachAudio.destroy();
+            this._attachAudio = wx.createInnerAudioContext();
+            this._attachAudio.src = url;
+            this._attachAudio.play();
+            wx.showToast({ title: '正在播放音频', icon: 'none' });
+          } else {
+            const downloaded = await new Promise((resolve, reject) =>
+              wx.downloadFile({ url, success: resolve, fail: reject })
+            );
+            wx.openDocument({ filePath: downloaded.tempFilePath });
+          }
+        } catch (err) {
+          this.setData({ error: err.message || '暂无法打开该附件' });
+        }
+      },
+      removeAttachment(e) {
+        const assetId = e.currentTarget.dataset.id;
+        if (!this._id || !assetId) return;
+        try {
+          this._repo.removeAttachment(this._id, assetId);
+          this.reload();
+        } catch (err) {
+          this.setData({ error: err.message });
+        }
+      },
+      toggleSyncToFamily(e) {
+        this.setData({ syncToFamilyChecked: !!e.detail.value.length });
+      },
+      async syncCurrentStoryToFamily() {
+        const eventId = this.data.eventId;
+        if (!eventId) return;
+        const state = this._repo.read();
+        const event = state.events.find((e) => e.id === eventId);
+        const session = require('./account').snapshot();
+        if (!event || !session || !session.familyId) return;
+        try {
+          const photos = storyPhotoIds(state, event);
+          await require('./cloudClient').call('syncToFamilyHall', {
+            familyId: session.familyId,
+            requestId: uid('sync'),
+            category: '家族大事照',
+            title: event.title,
+            description: event.summary.slice(0, 480),
+            year: (event.time && event.time.startYear) || null,
+            location: event.location || '',
+            photoAssetId: photos[0] || '',
+            personId: state.person.id,
+            eventId: event.id
+          });
+          wx.showToast({ title: '已收入家庭资料库', icon: 'success' });
+        } catch (err) {
+          this.setData({ error: err.message });
         }
       },
       photoState(e) {

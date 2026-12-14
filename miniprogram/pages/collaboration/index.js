@@ -3,7 +3,7 @@ const account = require('../../services/account');
 const cloud = require('../../services/cloudClient');
 const { modal } = require('../../utils/page');
 Page(readablePage({
-  data: { family: null, people: [], users: [], managedPeople: [], managedIndex: 0, targetIndex: 0, permissions: ['不可访问', '可查看', '可贡献'], invites: [], invitation: null, busy: false, loading: true, error: '' },
+  data: { family: null, people: [], users: [], managedPeople: [], managedIndex: 0, targetIndex: 0, permissions: ['不可访问', '可查看', '可贡献'], invites: [], invitation: null, auditLogs: [], busy: false, loading: true, error: '' },
   onLoad(q) { this._familyId = q.familyId; this._personId = q.personId; },
   onShow() { this.reload(); },
   async reload() {
@@ -21,7 +21,21 @@ Page(readablePage({
     } catch (e) { this.setData({ error: e.message }); }
     finally { this.setData({ loading: false }); }
   },
-  renderUsers() { const person = this.data.managedPeople[this.data.managedIndex]; this.setData({ users: (this._users || []).map(u => ({ ...u, permissionIndex: ['none', 'view', 'contribute'].indexOf(person && u.grants[person.id] || 'none') })) }); },
+  renderUsers() {
+    const person = this.data.managedPeople[this.data.managedIndex];
+    this.setData({ users: (this._users || []).map(u => ({ ...u, permissionIndex: ['none', 'view', 'contribute'].indexOf(person && u.grants[person.id] || 'none') })) });
+    this.loadAuditLogs(person && person.id);
+  },
+  async loadAuditLogs(personId) {
+    if (!personId) { this.setData({ auditLogs: [] }); return; }
+    try {
+      const res = await cloud.call('auditLogs', { scope: 'archive', personId, limit: 30 });
+      const fmt = ts => new Date(ts + 8 * 3600000).toISOString().slice(0, 16).replace('T', ' ');
+      this.setData({ auditLogs: (res.logs || []).map(row => ({ ...row, when: fmt(row.createdAt) })) });
+    } catch (e) {
+      this.setData({ auditLogs: [] });
+    }
+  },
   target(e) { this.setData({ targetIndex: Number(e.detail.value) }); },
   managed(e) { this.setData({ managedIndex: Number(e.detail.value) }); this.renderUsers(); },
   async generate() {

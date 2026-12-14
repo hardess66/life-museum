@@ -1,32 +1,106 @@
 <view class="page" style="{{readingStyle}}">
-  <view class="toolbar"><picker range="{{families}}" range-key="name" bindchange="familyChange"><view class="family-picker">{{familyName}}</view></picker><button bindtap="toggleView">{{view === 'tree' ? '列表视图' : '族谱视图'}}</button></view>
-  <view class="heading">家族族谱</view>
+  <view class="toolbar">
+    <picker range="{{families}}" range-key="name" bindchange="familyChange"><view class="family-picker">{{familyName}}</view></picker>
+    <button bindtap="toggleView">{{view === 'tree' ? '列表视图' : '族谱视图'}}</button>
+  </view>
+  <view class="heading">{{activePartnerLinkId && partnerTreeMeta ? '伴侣双家庭联图' : '家族族谱'}}</view>
+
+  <scroll-view wx:if="{{partnerLinks.length}}" scroll-x class="partner-strip" enable-flex>
+    <view class="partner-strip-row">
+      <button class="chip-btn {{!activePartnerLinkId ? 'active' : ''}}" data-id="" bindtap="switchPartnerLink">本家庭</button>
+      <button wx:for="{{partnerLinks}}" wx:key="id" class="chip-btn {{activePartnerLinkId === item.id ? 'active' : ''}}" data-id="{{item.id}}" bindtap="switchPartnerLink">联图 · {{item.otherFamilyName}}</button>
+    </view>
+  </scroll-view>
+
+  <view wx:if="{{partnerTreeMeta && activePartnerLinkId}}" class="card partner-note">
+    <view class="small">夫妻中轴联结：{{partnerTreeMeta.familyAName}} ↔ {{partnerTreeMeta.familyBName}}（各自独立管理家庭空间{{partnerTreeMeta.sharedChildrenCount ? ' · 已合并显示 ' + partnerTreeMeta.sharedChildrenCount + ' 位共同子女' : ''}}）</view>
+  </view>
+
+  <view class="legend-bar">
+    <view class="legend-item"><view class="legend-dot dot-direct"></view><text>直系血亲</text></view>
+    <view class="legend-item"><view class="legend-dot dot-collateral"></view><text>旁系血亲</text></view>
+    <view class="legend-item"><view class="legend-dot dot-spouse"></view><text>配偶</text></view>
+    <view class="legend-item"><view class="legend-dot dot-inlaw"></view><text>姻亲</text></view>
+  </view>
+
+  <view wx:if="{{focusName}}" class="focus-bar">
+    <text class="small muted">当前视角：{{focusName}}{{focusIsSelf ? '（本人）' : ''}}</text>
+    <button wx:if="{{!focusIsSelf}}" class="secondary mini-btn" bindtap="resetFocus">回到本人视角</button>
+  </view>
+
   <view wx:if="{{error && !selectedId}}" class="error">{{error}}<button bindtap="onShow">重试</button></view>
+
   <view wx:if="{{view === 'tree' && groups.length}}" class="tree-frame" style="height:{{height}}px">
     <canvas wx:if="{{useCanvas}}" type="2d" id="tree-canvas" class="tree-canvas"></canvas>
     <scroll-view id="tree-scroll" class="tree-scroll" scroll-x scroll-y scroll-left="{{scrollX}}" scroll-top="{{scrollY}}" bindscroll="scrolled" bindtap="canvasTap">
       <view class="stage" style="width:{{width}}px;height:{{height}}px">
         <block wx:if="{{!useCanvas}}">
-          <view wx:for="{{lines}}" wx:key="id" class="branch" style="left:{{item.left}}px;top:{{item.top}}px;width:{{item.width}}px;height:{{item.height}}px"></view>
+          <view wx:for="{{lines}}" wx:key="id" class="branch {{item.dashed ? 'branch-dashed' : ''}}" style="left:{{item.left}}px;top:{{item.top}}px;width:{{item.width}}px;height:{{item.height}}px"></view>
           <view wx:for="{{labels}}" wx:key="id" class="relation-label" style="left:{{item.x}}px;top:{{item.y}}px">{{item.text}}</view>
-          <button wx:for="{{nodes}}" wx:key="id" class="node {{item.deceased ? 'deceased' : ''}}" style="left:{{item.x}}px;top:{{item.y}}px" data-id="{{item.id}}" catchtap="select">
+          <button wx:for="{{nodes}}" wx:key="id" class="node kin-{{item.kinCategory}} {{item.isFocus ? 'is-focus' : ''}} {{item.deceased ? 'deceased' : ''}}" style="left:{{item.x}}px;top:{{item.y}}px" data-id="{{item.id}}" catchtap="select">
             <image wx:if="{{item.avatar}}" class="avatar" src="{{item.avatar}}" mode="aspectFill"/><view wx:else class="avatar">{{item.initial}}</view>
-            <view class="name">{{item.name}}</view><text wx:if="{{item.kin && !item.isSelf}}" class="kin">{{item.kin}}</text><text wx:if="{{item.isSelf}}" class="pill">本人</text><text wx:if="{{item.deceased}}" class="pill">故</text>
+            <view class="name">{{item.name}}</view>
+            <view class="node-tags">
+              <text wx:if="{{item.kin && !item.isFocus}}" class="kin">{{item.kin}}</text>
+              <text wx:if="{{item.isFocus}}" class="pill">{{item.isSelf ? '本人' : '当前视角'}}</text>
+              <text wx:if="{{item.deceased}}" class="pill">故</text>
+            </view>
+            <view wx:if="{{item.familyTag && activePartnerLinkId}}" class="family-tag">{{item.familyTag}}</view>
           </button>
         </block>
       </view>
     </scroll-view>
   </view>
-  <block wx:elif="{{view === 'list'}}"><view wx:for="{{groups}}" wx:key="level" class="card"><view class="subheading">第 {{item.level + 1}} 代</view><button wx:for="{{item.people}}" wx:for-item="p" wx:key="id" class="list-entry" data-id="{{p.id}}" bindtap="select">{{p.name}}<text wx:if="{{p.isSelf}}" class="pill">本人</text><text wx:if="{{p.deceased}}" class="pill">故</text></button></view></block>
+
+  <button wx:if="{{view === 'tree' && !activePartnerLinkId && (hiddenBranchCount > 0 || expandAll)}}" class="secondary section" bindtap="toggleExpandAll">
+    {{expandAll ? '收起旁支，仅看核心亲属' : '展开兄弟姐妹及更远亲属（另有 ' + hiddenBranchCount + ' 位）'}}
+  </button>
+
+  <block wx:elif="{{view === 'list'}}">
+    <view wx:for="{{groups}}" wx:key="level" class="card">
+      <view class="subheading">第 {{item.level + 1}} 代</view>
+      <button wx:for="{{item.people}}" wx:for-item="p" wx:key="id" class="list-entry" data-id="{{p.id}}" bindtap="select">
+        {{p.name}}
+        <text wx:if="{{p.kin}}" class="pill">{{p.kin}}</text>
+        <text wx:if="{{p.kinCategoryLabel && !p.isFocus}}" class="pill cat-pill-{{p.kinCategory}}">{{p.kinCategoryLabel}}</text>
+        <text wx:if="{{p.deceased}}" class="pill">故</text>
+      </button>
+    </view>
+  </block>
+
   <view wx:if="{{unlinked.length}}" class="card"><view class="subheading">待关联家人</view><button wx:for="{{unlinked}}" wx:key="id" class="list-entry" data-id="{{item.id}}" bindtap="select">{{item.name}}<text wx:if="{{item.isSelf}}" class="pill">本人</text></button></view>
   <view wx:if="{{!personCount}}" class="empty">还没有家人</view>
   <view wx:if="{{personCount}}" class="note"><text wx:if="{{groups.length}}">{{groups.length}} 代人 · </text>{{personCount}} 口人 · {{storyCount}} 篇可看故事</view>
-  <button wx:if="{{canEdit}}" class="primary" bindtap="add">添加家人</button>
+
+  <view class="actions">
+    <button wx:if="{{canEdit}}" class="primary" bindtap="add">添加家人</button>
+    <button class="secondary" bindtap="openPartnerManage">联结伴侣关系网</button>
+  </view>
+
   <view wx:if="{{other.length}}" class="section"><view class="subheading">其他亲属</view><view wx:for="{{other}}" wx:key="id" class="list-row">{{item.description}}<button wx:if="{{canEdit}}" data-other="{{item.id}}" bindtap="edit">连接到族谱</button></view></view>
+
+  <button class="fab-add primary" bindtap="openQuickMenu" aria-label="快捷记录与添加"><image class="ui-icon" src="/assets/ui/add-white.png" mode="aspectFit" aria-hidden="true" /></button>
+
+  <view wx:if="{{showQuickMenu}}" class="quick-mask" bindtap="closeQuickMenu" catchtouchmove="blockTouch">
+    <view class="quick-sheet" catchtap="blockTouch">
+      <view class="subheading">快捷记录</view>
+      <button class="secondary quick-item" data-action="moment" bindtap="quickAction">记温暖瞬间</button>
+      <button class="secondary quick-item" data-action="memorial" bindtap="quickAction">写纪念文章</button>
+      <button class="secondary quick-item" data-action="milestone" bindtap="quickAction">补人生节点</button>
+      <button class="secondary quick-item" data-action="relation" bindtap="quickAction">加家人关系</button>
+      <button class="quick-cancel" bindtap="closeQuickMenu">取消</button>
+    </view>
+  </view>
+
   <view wx:if="{{selectedId}}" class="mask" bindtap="close"></view>
   <scroll-view wx:if="{{selectedId}}" class="sheet" scroll-y>
     <view class="toolbar"><view class="subheading">{{selected.name}}</view><button bindtap="close">关闭</button></view>
-    <view wx:if="{{selected.kin}}" class="note">{{selected.kin === '本人' ? '本人' : '是您的' + selected.kin}}</view>
+    <view class="row wrap sheet-meta">
+      <text wx:if="{{selected.kin}}" class="pill">{{selected.kin}}</text>
+      <text wx:if="{{selected.kinCategoryLabel}}" class="pill cat-pill-{{selected.kinCategory}}">{{selected.kinCategoryLabel}}</text>
+      <text wx:if="{{selected.deceased}}" class="pill">追思纪念</text>
+      <text wx:elif="{{selected.inOwnFamily && !selected.claimed}}" class="pill">未认领 · 代建档案</text>
+    </view>
     <view wx:if="{{error}}" class="error">{{error}}</view>
     <view wx:if="{{editing}}" class="card">
       <text>{{selected.name}} 是</text>
@@ -37,11 +111,13 @@
       <button class="primary" bindtap="save" loading="{{busy}}" disabled="{{busy}}">保存关系</button>
     </view>
     <view wx:else class="stack">
-      <button wx:if="{{!selected.placeholder && selected.permission !== 'none'}}" data-page="museum" bindtap="openSelected">看{{selected.name}}的故事</button>
-      <button wx:if="{{selected.canInvite}}" bindtap="invite">邀请本人加入</button>
-      <button wx:if="{{selected.permission === 'owner'}}" data-page="profile" bindtap="openSelected">编辑资料</button>
-      <button wx:if="{{selected.isSelf && selected.permission !== 'owner'}}" bindtap="renameSelf">修改称呼</button>
-      <button wx:if="{{selected.permission === 'owner'}}" bindtap="invite">管理记忆权限</button>
+      <button wx:if="{{!selected.placeholder && !selected.isFocus}}" class="secondary" bindtap="setFocusPerson">以 {{selected.name}} 为视角查看称谓</button>
+      <button wx:if="{{selected.inOwnFamily && !selected.placeholder && selected.permission !== 'none'}}" data-page="museum" bindtap="openSelected">{{selected.deceased ? '进入追思纪念馆' : '看' + selected.name + '的故事'}}</button>
+      <button wx:if="{{selected.inOwnFamily && selected.deceased && selected.permission !== 'none'}}" data-page="memorials" bindtap="openSelected">查看纪念文集</button>
+      <button wx:if="{{selected.inOwnFamily && selected.canInvite}}" bindtap="invite">邀请本人加入</button>
+      <button wx:if="{{selected.inOwnFamily && selected.permission === 'owner'}}" data-page="profile" bindtap="openSelected">编辑资料</button>
+      <button wx:if="{{selected.inOwnFamily && selected.isSelf && selected.permission !== 'owner'}}" bindtap="renameSelf">修改称呼</button>
+      <button wx:if="{{selected.inOwnFamily && selected.permission === 'owner'}}" bindtap="invite">管理记忆权限</button>
       <button wx:if="{{canEdit && (!selected.placeholder || hasServerTree)}}" bindtap="add">{{selected.placeholder ? '补全家人资料' : '添加家人'}}</button>
       <button wx:if="{{canEdit && !selected.placeholder && personCount > 1}}" bindtap="edit">连接已有家人</button>
       <view wx:for="{{nearby}}" wx:key="id" class="list-row toolbar"><text>{{item.role}} · {{item.name}} {{item.kind}}</text><button wx:if="{{canEdit && hasServerTree}}" data-id="{{item.id}}" bindtap="remove" disabled="{{busy}}">移除关系</button></view>

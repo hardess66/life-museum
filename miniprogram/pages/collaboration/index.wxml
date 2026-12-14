@@ -17,4 +17,9 @@
       <block wx:if="{{!item.self && managedPeople.length}}"><picker range="{{permissions}}" value="{{item.permissionIndex}}" data-id="{{item.userId}}" bindchange="permission" disabled="{{busy}}"><view class="permission">{{permissions[item.permissionIndex]}} ▾</view></picker><button data-id="{{item.userId}}" bindtap="transfer" disabled="{{busy}}">设为档案管理人</button></block>
     </view>
   </view>
+  <view wx:if="{{managedPeople.length}}" class="card section">
+    <view class="subheading">档案操作记录</view>
+    <view wx:if="{{!auditLogs.length}}" class="muted small">暂无操作记录</view>
+    <view wx:for="{{auditLogs}}" wx:key="id" class="list-row"><view class="small">{{item.actorName}} · {{item.summary}}</view><view class="time">{{item.when}}</view></view>
+  </view>
 </view>

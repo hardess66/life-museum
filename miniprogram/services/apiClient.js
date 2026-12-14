@@ -23,5 +23,6 @@ module.exports = {
   guide: data => cloudRequest('guide', { recordId: data.recordId, guidanceVersion: data.guidanceVersion }),
   reviseCard: data => cloudRequest('reviseCard', data),
   revise: data => cloudRequest('revise', data),
-  extract: data => cloudRequest('extract', data)
+  extract: data => cloudRequest('extract', data),
+  draftBio: data => cloudRequest('draftBio', data || {})
 };

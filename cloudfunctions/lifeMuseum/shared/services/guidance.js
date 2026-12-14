@@ -33,4 +33,12 @@ function nextInterview(record) {
   return { stage: 'supplement_confirm', question: '还有没有要补充的？' };
 }
 function isPauseRequest(text) { return /^(先不聊了|先不说了|先讲到这(?:里)?|今天(?:就|先)?聊到这(?:里)?|今天(?:就|先)?讲到这(?:里)?|先存下来|先保存)[。！!\s]*$/.test(text.trim()); }
-module.exports = { TOPICS, MAX_MESSAGES, MAX_VOICE_SOURCES, voiceSources, topicFor, userText, nextInterview, interviewStages, isPauseRequest };
+function isFinishRequest(text) {
+  return /^(?:好的?[,，、\s]*)?(?:我的)?(?:这个|这段)?(?:故事|回忆|事情|往事)?(?:已经)?(?:说完|讲完|聊完|写完)了?(?:吧|啦|哦|呀)?[。！!\s]*$|^(?:就这些|就这么多|没了|没有了|没有别的了|不用追问了|别问了|先归档|直接归档|归档吧|可以归档了|可以结束了|结束吧|就到这归档)了?(?:吧|啦)?[。！!\s]*$/.test(String(text || '').trim());
+}
+function hasTimeCue(record) {
+  const g = record && record.guidance;
+  const answers = g ? g.messages.filter(m => m.role === 'user' && !m.kind).map(m => m.content).join('。') : String(record && record.currentText || '');
+  return /\d{2,4}\s*年|年代|岁|小时候|春天|夏天|秋天|冬天|春节|昨天|今天|去年|今年|毕业时|记不清|记不得|忘了/.test(answers);
+}
+module.exports = { TOPICS, MAX_MESSAGES, MAX_VOICE_SOURCES, voiceSources, topicFor, userText, nextInterview, interviewStages, isPauseRequest, isFinishRequest, hasTimeCue };

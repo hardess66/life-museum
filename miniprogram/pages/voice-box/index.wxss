@@ -1,0 +1,4 @@
+.picker-box{border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:#fff;margin-top:6px}
+.capsule-card{background:#fff}
+.capsule-foot{margin-top:12px}
+.page .play-btn{display:inline-flex;align-items:center;gap:6px;width:auto;min-height:40px;padding:6px 14px;font-size:var(--caption-size)}

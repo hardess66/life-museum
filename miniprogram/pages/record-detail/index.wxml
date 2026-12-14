@@ -5,6 +5,10 @@
     <view class="heading">{{record.displayTitle}}</view><view class="detail-meta"><text class="pill">{{record.correction ? '修改' : record.guidance ? '聊天' : record.sourceType === 'voice' ? '语音' : '文字'}} · {{record.statusLabel}}</text><text>{{record.dateLabel}} 更新</text></view>
     <view wx:if="{{record.audioPath}}" class="card section"><view class="subheading">留下的原声</view><view class="muted">{{audioLocation}}</view><button class="secondary section" bindtap="play" loading="{{loadingAudio}}" disabled="{{loadingAudio}}">{{loadingAudio ? '正在加载原声…' : playing ? '停止回听' : '回听原声'}}</button></view>
     <memory-photos record-ids="{{[record.id]}}" />
+    <view wx:if="{{attachments.length}}" class="card section">
+      <view class="subheading">附件（{{attachments.length}}）</view>
+      <button wx:for="{{attachments}}" wx:key="assetId" class="secondary section" data-id="{{item.assetId}}" bindtap="openAttachment">{{item.kindLabel}} · {{item.name}}</button>
+    </view>
     <view class="story-body section"><view class="pre body-text" user-select>{{record.currentText || '这段记录还没有文字，可以继续讲述或转写原声。'}}</view></view>
     <view wx:if="{{hasDraft}}" class="note">有未发送草稿</view>
     <button wx:if="{{canEditMemory}}" class="primary section" bindtap="edit">{{record.correction ? (record.applied ? '查看修改结果' : '继续修改') : record.guidance ? '继续讲述或整理' : record.sourceType === 'voice' ? '转写或编辑文字' : '继续编辑或整理'}}</button>

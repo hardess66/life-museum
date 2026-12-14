@@ -1,3 +1,18 @@
-.card{margin-top:40rpx}.label:first-child{margin-top:0}
-
-.relation-section{margin:24px 0}.relation-picker{border:1px solid var(--line);border-radius:12px;padding:14px;margin:12px 0;font-size:var(--small-size)}.relation-preview{color:var(--accent);margin-top:16px;font-size:var(--small-size)}.section-title{font-size:var(--body-size);font-weight:600}
+.card{margin-top:20px}
+.label:first-child{margin-top:0}
+.relation-section{margin:24px 0}
+.relation-picker{border:1px solid var(--line);border-radius:12px;padding:14px;margin:10px 0;font-size:var(--small-size);background:#fff}
+.relation-preview{color:var(--accent);margin-top:16px;font-size:var(--small-size)}
+.section-title{font-size:var(--body-size);font-weight:600}
+.tag-grid{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.page .tag-chip{width:auto;min-height:36px;padding:6px 12px;border-radius:999px;font-size:var(--caption-size);background:#fff;color:var(--ink)}
+.page .tag-chip.active{background:var(--accent);border-color:var(--accent);color:#fff}
+.selected-tags{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.tag-selected{cursor:pointer}
+.custom-tag-row{margin-top:10px;gap:8px}
+.page .tag-add-btn{width:auto;min-height:52px;padding:0 16px;flex-shrink:0}
+.bio-label{margin:0}
+.page .bio-draft-btn{width:auto;min-height:36px;padding:6px 12px;font-size:var(--caption-size)}
+.page .section-toggle{display:flex;align-items:center;justify-content:space-between;padding:4px 0;min-height:44px;border:0;background:transparent}
+.memo-heading{margin:0}
+.memo-item{padding:12px;margin-top:12px;background:#fff;border:1px solid var(--line);border-radius:12px}

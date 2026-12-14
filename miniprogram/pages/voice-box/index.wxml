@@ -1,0 +1,46 @@
+<view class="page" style="{{readingStyle}}">
+  <view class="eyebrow">{{personName}}</view>
+  <view class="heading">留声匣</view>
+  <view wx:if="{{error}}" class="error">{{error}}</view>
+
+  <view wx:if="{{canRecord}}" class="card">
+    <view class="subheading">录一段声音珍藏</view>
+    <text class="label">声音分类</text>
+    <picker range="{{categories}}" value="{{categoryIndex}}" bindchange="chooseCategory">
+      <view class="picker-box">{{categories[categoryIndex]}}</view>
+    </picker>
+    <text class="label">声音标题</text>
+    <input value="{{title}}" maxlength="40" data-field="title" bindinput="input" placeholder="如：奶奶的乡音叮嘱 / 宝宝第一次叫妈妈"/>
+    <text class="label">备注（选填）</text>
+    <input value="{{note}}" maxlength="200" data-field="note" bindinput="input" placeholder="记录当时的场景"/>
+    <view class="actions">
+      <button class="{{recording ? 'danger' : 'secondary'}}" bindtap="toggleRecord" disabled="{{busy}}">
+        {{recording ? '结束录音 · ' + seconds + ' 秒' : tempAudioPath ? '重新录制' : '开始录音'}}
+      </button>
+      <button class="primary" bindtap="saveCapsule" loading="{{busy}}" disabled="{{busy || recording || !tempAudioPath}}">存入留声匣</button>
+    </view>
+    <view wx:if="{{tempAudioPath && !recording}}" class="muted small">已录好一段声音，填写标题后即可保存。</view>
+  </view>
+
+  <view wx:if="{{loading}}" class="muted small">正在读取留声匣…</view>
+  <view wx:elif="{{!capsules.length}}" class="empty">
+    <view class="subheading">留声匣还是空的</view>
+  </view>
+  <view wx:else>
+    <view wx:for="{{capsules}}" wx:key="id" class="card capsule-card">
+      <view class="row between">
+        <text class="pill">{{item.category}}</text>
+        <text class="time">{{item.date}} · {{item.secLabel}}</text>
+      </view>
+      <view class="item-title">{{item.title}}</view>
+      <view wx:if="{{item.note}}" class="muted small">{{item.note}}</view>
+      <view class="row between capsule-foot">
+        <button class="secondary play-btn" data-id="{{item.id}}" bindtap="playCapsule">
+          <image class="inline-icon" src="/assets/ui/{{playingId === item.id ? 'stop-ink' : 'play-ink'}}.png" mode="aspectFit" aria-hidden="true" />
+          <text>{{playingId === item.id ? '停止播放' : '播放声音'}}</text>
+        </button>
+        <text wx:if="{{item.canDelete}}" class="danger small" data-id="{{item.id}}" bindtap="removeCapsule">删除</text>
+      </view>
+    </view>
+  </view>
+</view>

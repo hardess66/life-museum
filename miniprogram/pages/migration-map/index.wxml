@@ -1,0 +1,61 @@
+<view class="migration-page" style="{{readingStyle}}">
+  <view wx:if="{{error}}" class="error map-error">{{error}}</view>
+  <view wx:if="{{loading}}" class="page muted small">正在生成迁徙路线…</view>
+  <view wx:elif="{{!stops.length}}" class="page">
+    <view class="empty">
+      <view class="subheading">暂无可绘制的居住地点</view>
+      <view class="muted small">补充人物出生地、家族祖籍或故事地点后即可自动生成迁徙图。</view>
+    </view>
+  </view>
+  <block wx:else>
+    <view class="map-top">
+      <map
+        id="migration-map"
+        class="route-map"
+        latitude="{{latitude}}"
+        longitude="{{longitude}}"
+        scale="{{scale}}"
+        markers="{{markers}}"
+        polyline="{{polyline}}"
+        show-compass="{{false}}"
+        enable-zoom="{{true}}"
+        enable-scroll="{{true}}"
+        bindmarkertap="markerTapped"
+        bindcallouttap="markerTapped"
+      />
+      <view class="map-badge">{{personName}}的迁徙足迹 · {{stops.length}} 站</view>
+    </view>
+
+    <view class="map-bottom">
+      <scroll-view scroll-x class="stop-chips" enable-flex>
+        <view class="stop-chips-row">
+          <button wx:for="{{stops}}" wx:key="id" class="stop-chip {{index === currentIndex ? 'active' : ''}}" data-index="{{index}}" bindtap="tapStopChip">
+            {{index + 1}}. {{item.location}}
+          </button>
+        </view>
+      </scroll-view>
+
+      <swiper class="stop-swiper" current="{{currentIndex}}" bindchange="swiperChanged" previous-margin="12px" next-margin="12px">
+        <swiper-item wx:for="{{stops}}" wx:key="id">
+          <scroll-view scroll-y class="stop-card">
+            <view class="row between">
+              <text class="pill">{{item.tag}}</text>
+              <text class="time">{{item.yearLabel}}</text>
+            </view>
+            <view class="item-title">{{item.location}}</view>
+            <view wx:if="{{!item.mapped}}" class="muted small">暂未匹配到地图坐标，保留文字足迹记录</view>
+            <view wx:if="{{item.photoUrls && item.photoUrls.length}}" class="stop-photos">
+              <image wx:for="{{item.photoUrls}}" wx:for-item="photo" wx:key="*this" class="stop-photo" src="{{photo}}" mode="aspectFill"/>
+            </view>
+            <view wx:if="{{item.events.length}}" class="stop-stories">
+              <button wx:for="{{item.events}}" wx:for-item="ev" wx:key="id" class="stop-story-row" data-id="{{ev.id}}" bindtap="openEvent">
+                <view class="stop-story-title">{{ev.title}}</view>
+                <view class="time">{{ev.yearLabel}}</view>
+              </button>
+            </view>
+          </scroll-view>
+        </swiper-item>
+      </swiper>
+    </view>
+  </block>
+</view>

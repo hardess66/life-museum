@@ -1,0 +1,20 @@
+<view class="page" style="{{readingStyle}}">
+  <view class="heading">为{{personName || '亲友'}}写纪念文章</view>
+  <view wx:if="{{note}}" class="card muted">{{note}}</view>
+  <view wx:if="{{error}}" class="error">{{error}}</view>
+  <view wx:if="{{submitted}}" class="card">
+    <view class="subheading">投稿已送达</view>
+    <view class="muted">将由档案管理人审核后收入纪念文集。</view>
+  </view>
+  <view wx:elif="{{!loading && personName}}" class="card">
+    <text class="label">标题</text>
+    <input value="{{title}}" maxlength="80" data-field="title" bindinput="input" placeholder="文章标题"/>
+    <text class="label">您的署名</text>
+    <input value="{{authorName}}" maxlength="40" data-field="authorName" bindinput="input" placeholder="姓名或称呼"/>
+    <text class="label">与{{personName}}的关系</text>
+    <input value="{{authorRelation}}" maxlength="30" data-field="authorRelation" bindinput="input" placeholder="如：老同事、同窗、挚友"/>
+    <text class="label">正文（原样保留排版）</text>
+    <textarea class="submit-body" value="{{content}}" maxlength="30000" data-field="content" bindinput="input" placeholder="写下或粘贴您的纪念文章"/>
+    <button class="primary section" bindtap="submit" loading="{{busy}}" disabled="{{busy}}">提交投稿</button>
+  </view>
+</view>

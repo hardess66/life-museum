@@ -1,0 +1,82 @@
+<view class="page" style="{{readingStyle}}">
+  <view class="eyebrow">{{familyName}}</view>
+  <view class="heading">家庭馆</view>
+  <view wx:if="{{error}}" class="error">{{error}}</view>
+
+  <view class="card spirit-card">
+    <view class="row between">
+      <view class="subheading">家风家训与祖籍源流</view>
+      <button class="secondary compact-btn" bindtap="toggleSpiritEdit">{{editingSpirit ? '收起' : isAdmin ? '编辑定稿' : '提交建议'}}</button>
+    </view>
+    <block wx:if="{{!editingSpirit}}">
+      <view wx:if="{{spirit.motto}}" class="spirit-block"><view class="time">家风家训</view><view class="body-text pre">{{spirit.motto}}</view></view>
+      <view wx:if="{{spirit.ancestralHome}}" class="spirit-block"><view class="time">祖籍</view><view class="body-text">{{spirit.ancestralHome}}</view></view>
+      <view wx:if="{{spirit.migrationHistory}}" class="spirit-block"><view class="time">家族迁徙史</view><view class="body-text pre">{{spirit.migrationHistory}}</view></view>
+      <view wx:if="{{!spirit.motto && !spirit.ancestralHome && !spirit.migrationHistory}}" class="muted small">暂未填写家风家训与祖籍源流</view>
+      <view wx:if="{{isAdmin && spirit.mottoDrafts.length}}" class="drafts-box">
+        <view class="time">成员共创建议（点击采纳）</view>
+        <view wx:for="{{spirit.mottoDrafts}}" wx:key="id" class="draft-row" data-index="{{index}}" bindtap="adoptDraft">
+          <view class="small">{{item.authorName}}：{{item.motto || item.ancestralHome || item.migrationHistory}}</view>
+        </view>
+      </view>
+    </block>
+    <block wx:else>
+      <text class="label">粘贴家族聊天或回忆（AI 辅助提炼）</text>
+      <textarea value="{{draftNotes}}" maxlength="5000" data-field="draftNotes" bindinput="input" placeholder="选填：输入大家讨论的家规、祖籍或迁徙经过"/>
+      <button class="secondary section" bindtap="aiDraftMotto" loading="{{busy}}" disabled="{{busy}}">AI 提炼家风与源流草稿</button>
+      <text class="label">家风家训</text>
+      <textarea value="{{motto}}" maxlength="1000" data-field="motto" bindinput="input" placeholder="如：诚实守信、勤俭持家、兄友弟恭"/>
+      <text class="label">祖籍</text>
+      <input value="{{ancestralHome}}" maxlength="100" data-field="ancestralHome" bindinput="input" placeholder="例如：浙江绍兴"/>
+      <text class="label">家族迁徙史</text>
+      <textarea value="{{migrationHistory}}" maxlength="2000" data-field="migrationHistory" bindinput="input" placeholder="记录家族几代人的迁居脉络"/>
+      <button class="primary section" bindtap="saveSpirit" loading="{{busy}}" disabled="{{busy}}">{{isAdmin ? '保存并定稿' : '提交给家庭管理员定稿'}}</button>
+    </block>
+  </view>
+
+  <view class="row between section-head">
+    <view class="subheading">家族主题相册与纪念物</view>
+    <button class="primary compact-btn" bindtap="toggleUpload">{{showUpload ? '收起' : '上传纪念照'}}</button>
+  </view>
+
+  <view wx:if="{{showUpload}}" class="card">
+    <text class="label">相册分类</text>
+    <picker range="{{uploadCategories}}" value="{{uploadCatIndex}}" bindchange="pickUploadCategory"><view class="picker-box">{{uploadCategories[uploadCatIndex]}}</view></picker>
+    <view wx:if="{{uploadCatIndex === 4}}" class="muted small">仅收录老奖状、老毕业证、家书等纪念物，不收现行身份证或房产证。</view>
+    <text class="label">标题</text>
+    <input value="{{itemTitle}}" maxlength="60" data-field="itemTitle" bindinput="input" placeholder="如：1982 年老宅门前全家福 / 爷爷的优秀教师奖状"/>
+    <text class="label">年份（选填）</text>
+    <input type="number" maxlength="4" value="{{itemYear}}" data-field="itemYear" bindinput="input" placeholder="例如 1982"/>
+    <text class="label">地点（选填）</text>
+    <input value="{{itemLocation}}" maxlength="100" data-field="itemLocation" bindinput="input" placeholder="例如 苏州老宅"/>
+    <text class="label">说明（选填）</text>
+    <textarea value="{{itemDesc}}" maxlength="500" data-field="itemDesc" bindinput="input" placeholder="写下这张老照片或老物件的来历"/>
+    <button class="secondary section" bindtap="choosePhoto">{{uploadPhotoPath ? '重新选择照片' : '选择纪念照片'}}</button>
+    <image wx:if="{{uploadPhotoPath}}" class="upload-preview" src="{{uploadPhotoPath}}" mode="aspectFill"/>
+    <button class="primary section" bindtap="submitItem" loading="{{busy}}" disabled="{{busy}}">收入家庭馆</button>
+  </view>
+
+  <scroll-view scroll-x class="cat-strip" enable-flex>
+    <view class="cat-row">
+      <button wx:for="{{categories}}" wx:key="*this" class="cat-chip {{activeCategory === item ? 'active' : ''}}" data-cat="{{item}}" bindtap="pickCategory">{{item}}</button>
+    </view>
+  </scroll-view>
+
+  <view wx:if="{{loading}}" class="muted small">正在读取家庭馆…</view>
+  <view wx:elif="{{!filteredItems.length}}" class="empty">
+    <view class="subheading">该相册暂无内容</view>
+  </view>
+  <view wx:else class="album-list">
+    <view wx:for="{{filteredItems}}" wx:key="id" class="card album-card">
+      <view class="row between">
+        <text class="pill">{{item.category}}</text>
+        <text wx:if="{{item.canDelete}}" class="danger small" data-id="{{item.id}}" bindtap="deleteItem">删除</text>
+      </view>
+      <view class="item-title">{{item.title}}</view>
+      <view wx:if="{{item.year || item.location}}" class="time">{{item.year ? item.year + ' 年' : ''}}{{item.year && item.location ? ' · ' : ''}}{{item.location}}</view>
+      <image wx:if="{{item.photoUrl}}" class="album-img" src="{{item.photoUrl}}" mode="aspectFill" data-url="{{item.photoUrl}}" bindtap="previewImage"/>
+      <view wx:if="{{item.description}}" class="body-text pre">{{item.description}}</view>
+      <view class="time">由 {{item.uploaderName}} 分享</view>
+    </view>
+  </view>
+</view>

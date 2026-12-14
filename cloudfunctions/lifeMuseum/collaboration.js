@@ -3,7 +3,7 @@ const crypto = require('node:crypto');
 const { permissionFor } = require('./permissions');
 const { initial } = require('./shared/services/repository');
 const { applyOperation, failure } = require('./shared/services/operations');
-function createCollaboration(store, media, id, validId, catalog) {
+function createCollaboration(store, media, id, validId, catalog, audit) {
   const memberKey = (familyId, userId) => id('membership', familyId + ':' + userId);
   async function membership(userId, familyId, tx = store) {
     const member = await tx.get('memberships', memberKey(familyId, userId));
@@ -28,6 +28,7 @@ function createCollaboration(store, media, id, validId, catalog) {
       const head = data.claimPersonId && await tx.get('people', data.claimPersonId);
       if (member.role !== 'owner') failure('FORBIDDEN', '没有邀请权限');
       if (data.claimPersonId && (!head || head.familyId !== data.familyId || await claimant(head, tx))) failure('VALIDATION_ERROR', '人物已认领或不存在');
+      if (data.claimPersonId && head && head.person && head.person.deceased) failure('VALIDATION_ERROR', '已故亲人档案已切换为追思纪念模式，无需邀请认领');
       const family = await tx.get('families', data.familyId);
       if (family && (family.mergeLock || family.mergedInto)) failure('CONFLICT', '家庭正在变更，请刷新后重试');
       if (!family || !family.personIds.includes(data.target)) failure('VALIDATION_ERROR', '请选择当前家族的人物');
@@ -133,6 +134,16 @@ function createCollaboration(store, media, id, validId, catalog) {
       const grants = { ...(actor.grants || {}) }; delete grants[head.id];
       await tx.set('memberships', memberKey(head.familyId, userId), { ...actor, grants });
       await tx.set('people', head.id, { ...head, ownerId: data.userId, reminderEpoch: (head.reminderEpoch || 0) + 1 });
+      if (audit) {
+        await audit.record(tx, {
+          familyId: head.familyId,
+          personId: head.id,
+          scope: 'archive',
+          actorId: userId,
+          action: 'archive_ownership_transferred',
+          summary: '移交了「' + head.person.name + '」的档案管理权'
+        });
+      }
     }); return { saved: true };
   }
   async function collaborators(userId, data) {
@@ -156,6 +167,17 @@ function createCollaboration(store, media, id, validId, catalog) {
       const grants = { ...(target.grants || {}) }; if (data.permission === 'none') delete grants[head.id]; else grants[head.id] = data.permission;
       const grantVersions = { ...(target.grantVersions || {}), [head.id]: ((target.grantVersions || {})[head.id] || 0) + 1 };
       await tx.set('memberships', memberKey(head.familyId, data.userId), { ...target, grants, grantVersions });
+      if (audit) {
+        const permLabel = { none: '不可访问', view: '可查看', contribute: '可贡献' }[data.permission] || data.permission;
+        await audit.record(tx, {
+          familyId: head.familyId,
+          personId: head.id,
+          scope: 'archive',
+          actorId: userId,
+          action: 'archive_permission_changed',
+          summary: '将「' + head.person.name + '」的档案权限调整为：' + permLabel
+        });
+      }
     }); return { saved: true };
   }
   async function revokeInvite(userId, data) {

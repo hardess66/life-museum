@@ -1,4 +1,5 @@
 const { readablePage } = require('../../services/reading');
+const { openPage } = require('../../utils/navigation');
 const account = require('../../services/account');
 const cloud = require('../../services/cloudClient');
 const { modal } = require('../../utils/page');
@@ -9,6 +10,7 @@ Page(
       error: '',
       management: null,
       merge: null,
+      mergePreview: null,
       matches: [],
       users: [],
       people: [],
@@ -16,7 +18,15 @@ Page(
       labels: ['父亲', '母亲', '配偶', '儿子', '女儿', '兄弟姐妹'],
       adminOptions: ['发起家庭的管理员', '接受家庭的管理员'],
       adminIndex: 0,
-      transferIndex: 0
+      transferIndex: 0,
+      // Partner network linking
+      partnerLinks: [],
+      partnerPersonIndex: 0,
+      partnerCode: '',
+      partnerHint: '',
+      respondPersonIndex: 0,
+      // Quiet family collaboration audit trail (no red dots)
+      auditLogs: []
     },
     onLoad(q) {
       this.familyId = q.familyId;
@@ -41,9 +51,14 @@ Page(
         }
         const f = session.families.find((x) => x.id === this.familyId);
         if (!f) throw Error('请重新选择家庭');
-        const m = await cloud.call('familyManagement', { familyId: f.id });
+        const [m, pl, auditRes] = await Promise.all([
+          cloud.call('familyManagement', { familyId: f.id }),
+          cloud.call('listPartnerLinks', { familyId: f.id }).catch(() => ({ links: [] })),
+          cloud.call('auditLogs', { scope: 'family', familyId: f.id, limit: 40 }).catch(() => ({ logs: [] }))
+        ]);
         const users = m.users.filter((u) => u.id !== session.user.id),
-          options = [{ id: '', name: '新建人物' }, ...f.people.filter((p) => !p.claimed)];
+          options = [{ id: '', name: '新建人物' }, ...f.people.filter((p) => !p.claimed && !p.deceased)];
+        const fmt = (ts) => new Date(ts + 8 * 3600000).toISOString().slice(0, 16).replace('T', ' ');
         this.setData({
           family: f,
           management: m,
@@ -56,7 +71,10 @@ Page(
           expires: m.expiresAt ? new Date(m.expiresAt).toLocaleDateString() : '',
           qr: '',
           merge: null,
+          mergePreview: null,
           matches: [],
+          partnerLinks: pl.links || [],
+          auditLogs: (auditRes.logs || []).map((row) => ({ ...row, when: fmt(row.createdAt) })),
           invite: !!this.invite,
           error: ''
         });
@@ -89,6 +107,7 @@ Page(
       ];
       this.setData({
         merge: { ...j, label: labels[j.status] },
+        mergePreview: j.preview || null,
         matchOptions: options,
         matches: (j.right || []).map((p) => ({
           ...p,
@@ -98,6 +117,19 @@ Page(
           )
         }))
       });
+    },
+    async refreshMergePreview() {
+      const j = this.data.merge;
+      if (!j || j.status !== 'pairing') return;
+      const pairs = this.data.matches
+        .filter((m) => m.choice)
+        .map((m) => ({ a: this.data.matchOptions[m.choice].id, b: m.id }));
+      try {
+        const preview = await cloud.call('previewMergeImpact', { id: j.id, pairs });
+        if (this.active) this.setData({ mergePreview: preview });
+      } catch (e) {
+        if (this.active) this.setData({ error: e.message });
+      }
     },
     async run(work) {
       if (this.data.busy) return;
@@ -112,6 +144,9 @@ Page(
     },
     action(name, data) {
       return cloud.call(name, { familyId: this.familyId, ...data });
+    },
+    input(e) {
+      this.setData({ [e.currentTarget.dataset.field]: e.detail.value });
     },
     code(e) {
       return this.run(async () => {
@@ -207,6 +242,57 @@ Page(
         await this.load();
       });
     },
+    // Partner network linking (independent spaces)
+    requestPartnerLink() {
+      return this.run(async () => {
+        const person = this.data.people[this.data.partnerPersonIndex];
+        if (!person) throw Error('请先选择本家庭中的配偶人物');
+        await this.action('requestPartnerLink', {
+          personId: person.id,
+          code: this.data.partnerCode,
+          partnerPersonName: this.data.partnerHint
+        });
+        this.setData({ partnerCode: '', partnerHint: '' });
+        await this.load();
+        wx.showToast({ title: '已发送联图申请', icon: 'success' });
+      });
+    },
+    respondPartner(e) {
+      return this.run(async () => {
+        const linkId = e.currentTarget.dataset.id;
+        const approve = e.currentTarget.dataset.approve === '1';
+        const person = this.data.people[this.data.respondPersonIndex];
+        if (approve && !person) throw Error('请选择本家庭中对应的配偶人物');
+        await this.action('respondPartnerLink', {
+          linkId,
+          approve,
+          personBId: approve ? person.id : ''
+        });
+        await this.load();
+      });
+    },
+    openPartnerTree(e) {
+      const linkId = e.currentTarget.dataset.id;
+      openPage(this, {
+        url: '/pages/relations/index?familyId=' + this.familyId + '&partnerLinkId=' + encodeURIComponent(linkId)
+      });
+    },
+    unlinkPartner(e) {
+      return this.run(async () => {
+        const linkId = e.currentTarget.dataset.id;
+        if (
+          !(
+            await modal({
+              title: '解除伴侣关系网联结？',
+              content: '双方家庭各自的数据、人物与故事均保持不变。'
+            })
+          ).confirm
+        )
+          return;
+        await this.action('unlinkPartnerNetwork', { linkId });
+        await this.load();
+      });
+    },
     start(e) {
       return this.run(async () => {
         await this.action('startMerge', { code: e.detail.value.code || '', invite: this.invite });
@@ -241,7 +327,10 @@ Page(
       });
     },
     match(e) {
-      this.setData({ ['matches[' + e.currentTarget.dataset.index + '].choice']: Number(e.detail.value) });
+      this.setData(
+        { ['matches[' + e.currentTarget.dataset.index + '].choice']: Number(e.detail.value) },
+        () => this.refreshMergePreview()
+      );
     },
     confirm() {
       return this.run(async () => {
@@ -249,6 +338,9 @@ Page(
           pairs = this.data.matches
             .filter((m) => m.choice)
             .map((m) => ({ a: this.data.matchOptions[m.choice].id, b: m.id }));
+        if (this.data.mergePreview && !this.data.mergePreview.canConfirm) {
+          throw Error('请先处理下方的归属或亲子冲突，再确认合并');
+        }
         if (
           !(
             await modal({

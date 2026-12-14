@@ -65,12 +65,19 @@ function createService(store, media, ai) {
   }
   const manifest = head => ({ personId: head.id, familyId: head.familyId, revision: head.revision, deletedRecords: head.deletedRecords || [], chunks: head.chunks, person: head.person, nodeCount: head.nodeCount, updatedAt: head.updatedAt });
   const catalog = userId => readCatalog(store, id, userId);
-  const collaboration = createCollaboration(store, media, id, validId, catalog);
+  const audit = require('./auditLog').createAuditLog({ store, id });
+  const collaboration = createCollaboration(store, media, id, validId, catalog, audit);
   const feedback = require("./storyFeedback").storyActions({ store, media, access, stateFor, id, validId });
-  const governance = require('./familyGovernance').createGovernance({ store, id, media });
-  const merges = require('./familyMerges').createMerges({ store, id, governance, stateFor, writeChunks });
+  const governance = require('./familyGovernance').createGovernance({ store, id, media, audit });
+  const merges = require('./familyMerges').createMerges({ store, id, governance, stateFor, writeChunks, audit });
   const reminders = createReminders({ store, access, stateFor, media, id });
   const opening = require('./opening').createOpening({ store, access, stateFor, commentNotifications: feedback.commentNotifications, id, validId });
+  const privateMemo = require('./privateMemo').createPrivateMemo({ store, id, audit });
+  const moments = require('./moments').createMoments({ store, media, access, id, validId, audit });
+  const voiceBox = require('./voiceBox').createVoiceBox({ store, media, access, id, validId, audit });
+  const memorials = require('./memorials').createMemorials({ store, media, ai, access, id, validId, audit });
+  const familyHall = require('./familyHall').createFamilyHall({ store, media, ai, governance, id, validId, audit });
+  const partnerLinks = require('./partnerLinks').createPartnerLinks({ store, governance, id, validId, audit });
   async function login(userId, context, data) {
     const previous = await store.get('users', userId);
     let phone;
@@ -154,6 +161,7 @@ function createService(store, media, ai) {
         }
       }
       family.personIds.push(personId); await tx.set('families', family.id, family);
+      await audit.record(tx, { familyId: family.id, personId, scope: 'family', actorId: userId, action: 'person_created', summary: '新建了家人档案「' + checked.name + '」' });
     });
     return { personId, ...(await catalog(userId)) };
   }
@@ -195,6 +203,7 @@ function createService(store, media, ai) {
         if (otherId) family.otherRelations = family.otherRelations.filter(r => r.id !== otherId);
       }
       await tx.set('families', familyId, family);
+      await audit.record(tx, { familyId, scope: 'family', actorId: userId, action: data.remove ? 'relation_removed' : 'relation_added', summary: data.remove ? '移除了族谱中的一条亲属关系' : '更新了族谱亲属关系（' + (label || '关联') + '）' });
     });
     return catalog(userId);
   }
@@ -220,6 +229,10 @@ function createService(store, media, ai) {
     if (op.method === 'attachPhoto') {
       const photo = op.args[1], asset = photo && await store.get('assets', photo.assetId);
       if (!asset || asset.kind !== 'photo' || asset.personId !== head.id || asset.userId !== userId || asset.status !== 'ready' || asset.fileID !== photo.fileID) failure('INVALID_ASSET', '照片尚未完成云端校验');
+    }
+    if (op.method === 'attachAttachment') {
+      const att = op.args[1], asset = att && await store.get('assets', att.assetId);
+      if (!asset || asset.kind !== att.kind || asset.personId !== head.id || asset.userId !== userId || asset.status !== 'ready' || asset.fileID !== att.fileID) failure('INVALID_ASSET', '附件尚未完成云端校验');
     }
     const after = applyOperation(before, op).state;
     if (!after.person || after.person.id !== head.id) failure('INVALID_OPERATION', '操作不能改变人物归属');
@@ -249,17 +262,28 @@ function createService(store, media, ai) {
         if (prompt && prompt.personId === head.id && prompt.kind === 'question' && prompt.pending) await tx.set('prompts', promptId, { ...prompt, pending: false });
       }
       await tx.set('receipts', receiptId, { userId, personId: head.id, digest, retired, revision: next.revision, createdAt: Date.now() });
+      const auditSummaryMap = {
+        savePerson: '更新了人物资料档案',
+        confirmBatch: '确认并入馆了新故事',
+        updateEvent: '修改了已入馆故事',
+        withdrawEvent: '撤回了一篇已入馆故事'
+      };
+      if (auditSummaryMap[op.method]) {
+        await audit.record(tx, { familyId: head.familyId, personId: head.id, scope: 'archive', actorId: userId, action: op.method, summary: auditSummaryMap[op.method] });
+      }
     });
     if (retired.length) await feedback.purgeEvents(head.id, retired);
     return { manifest: manifest(await store.get('people', head.id)), appliedRevision: next.revision, replayVersion: 1 };
   }
   async function reserveAsset(userId, data) {
     const { head, member } = await access(userId, data.personId);
-    if ((member.role === 'viewer' && !(data.kind === 'photo' && member.storyOwner)) || !validId(data.uploadId)) failure('FORBIDDEN', '无法上传这份素材');
+    const kind = ['photo', 'audio', 'video', 'document'].includes(data.kind) ? data.kind : 'audio';
+    const allowViewerPhoto = member.role === 'viewer' && kind === 'photo' && (member.storyOwner || data.forFamilyHall || data.forMoment);
+    if ((member.role === 'viewer' && !allowViewerPhoto) || !validId(data.uploadId)) failure('FORBIDDEN', '无法上传这份素材');
     const assetId = id('asset', head.id + ':' + userId + ':' + data.uploadId), old = await store.get('assets', assetId);
     if (old) return old;
-    const kind = data.kind === 'photo' ? 'photo' : 'audio';
-    const asset = { id: assetId, personId: head.id, familyId: head.familyId, userId, kind, cloudPath: 'life/' + userId + '/' + head.id + '/' + assetId + (kind === 'photo' ? '.jpg' : '.mp3'), status: 'pending', createdAt: Date.now() };
+    const extMap = { photo: '.jpg', audio: '.mp3', video: '.mp4', document: '.bin' };
+    const asset = { id: assetId, personId: head.id, familyId: head.familyId, userId, kind, fileName: String(data.fileName || '').slice(0, 120), cloudPath: 'life/' + userId + '/' + head.id + '/' + assetId + extMap[kind], status: 'pending', createdAt: Date.now() };
     return store.transaction(async tx => {
       await availableFamily(tx, head.familyId);
       const prior = await tx.get('assets', assetId);
@@ -272,7 +296,7 @@ function createService(store, media, ai) {
     const asset = await store.get('assets', data.assetId);
     if (!asset || asset.userId !== userId) failure('FORBIDDEN', '素材不属于当前账号');
     const { member } = await access(userId, asset.personId);
-    if (member.role === 'viewer' && !(asset.kind === 'photo' && member.storyOwner)) failure('FORBIDDEN', '没有归档素材的权限');
+    if (member.role === 'viewer' && !(asset.kind === 'photo' && (member.storyOwner || data.forFamilyHall || data.forMoment))) failure('FORBIDDEN', '没有归档素材的权限');
     if (asset.status === 'ready') { if (asset.fileID !== data.fileID && asset.sourceFileID !== data.fileID) failure('INVALID_ASSET', '已完成的素材不能替换'); return asset; }
     if (typeof data.fileID !== 'string' || !media.matches(data.fileID, asset.cloudPath)) failure('INVALID_ASSET', '素材路径或云环境不正确');
     const buffer = await media.download(data.fileID);
@@ -281,7 +305,25 @@ function createService(store, media, ai) {
       if (!Buffer.isBuffer(buffer) || !buffer.length || buffer.length > 10 * 1024 * 1024) failure('INVALID_ASSET', '照片大小不能超过 10MB');
       extension = buffer[0] === 255 && buffer[1] === 216 && buffer[2] === 255 ? 'jpg' : buffer.subarray(0, 8).equals(Buffer.from([137,80,78,71,13,10,26,10])) ? 'png' : buffer.subarray(0,4).toString() === 'RIFF' && buffer.subarray(8,12).toString() === 'WEBP' ? 'webp' : '';
       if (!extension) failure('INVALID_ASSET', '请选择 JPG、PNG 或 WebP 照片');
-    } else if (!Buffer.isBuffer(buffer) || !buffer.length || buffer.length > 7 * 1024 * 1024 || !(buffer.subarray(0, 3).toString() === 'ID3' || (buffer[0] === 255 && (buffer[1] & 224) === 224))) failure('INVALID_AUDIO', '原声格式或大小不正确');
+    } else if (asset.kind === 'video') {
+      if (!Buffer.isBuffer(buffer) || !buffer.length || buffer.length > 30 * 1024 * 1024) failure('INVALID_ASSET', '视频大小不能超过 30MB');
+      const hasFtyp = buffer.length >= 12 && buffer.subarray(4, 8).toString() === 'ftyp';
+      if (!hasFtyp) failure('INVALID_ASSET', '请选择 MP4 或 MOV 格式视频');
+      extension = 'mp4';
+    } else if (asset.kind === 'document') {
+      if (!Buffer.isBuffer(buffer) || !buffer.length || buffer.length > 15 * 1024 * 1024) failure('INVALID_ASSET', '文档大小不能超过 15MB');
+      const head4 = buffer.subarray(0, 4);
+      if (head4.toString() === '%PDF') extension = 'pdf';
+      else if (head4[0] === 80 && head4[1] === 75 && head4[2] === 3 && head4[3] === 4) extension = 'docx';
+      else if (head4[0] === 208 && head4[1] === 207 && head4[2] === 17 && head4[3] === 224) extension = 'doc';
+      else extension = 'txt';
+    } else {
+      const isMp3 = buffer.subarray(0, 3).toString() === 'ID3' || (buffer[0] === 255 && (buffer[1] & 224) === 224);
+      const isWav = buffer.subarray(0, 4).toString() === 'RIFF' && buffer.subarray(8, 12).toString() === 'WAVE';
+      const isM4a = buffer.length >= 12 && buffer.subarray(4, 8).toString() === 'ftyp';
+      if (!Buffer.isBuffer(buffer) || !buffer.length || buffer.length > 10 * 1024 * 1024 || !(isMp3 || isWav || isM4a)) failure('INVALID_AUDIO', '原声格式或大小不正确');
+      extension = isWav ? 'wav' : isM4a ? 'm4a' : 'mp3';
+    }
     const sha256 = hash(buffer);
     // 校验后的原声复制到客户端不可写的区域，防止上传者后续替换来源。
     const fileID = await media.upload('life-private/' + asset.familyId + '/' + asset.personId + '/' + asset.id + '.' + extension, buffer);
@@ -305,7 +347,7 @@ function createService(store, media, ai) {
     const asset = await store.get('assets', data.assetId);
     if (!asset || asset.userId !== userId) failure('FORBIDDEN', '素材不属于当前账号');
     const { member } = await access(userId, asset.personId);
-    if ((member.role === 'viewer' && !(asset.kind === 'photo' && member.storyOwner)) || asset.status !== 'pending') failure('FORBIDDEN', '已归档原声不能重新上传');
+    if ((member.role === 'viewer' && !(asset.kind === 'photo' && (member.storyOwner || data.forFamilyHall || data.forMoment))) || asset.status !== 'pending') failure('FORBIDDEN', '已归档原声不能重新上传');
     // 凭证仅授权这一个暂存对象；绝不签发归档区或备份区的写权限。
     return media.ticket(asset.cloudPath);
   }
@@ -364,6 +406,40 @@ function createService(store, media, ai) {
     const input = { current: editableFields(part), instruction };
     const cacheId = id('revise', head.id + ':' + record.id + ':' + storyRevision(event) + ':' + hash(JSON.stringify(input)) + ':' + (ai.reviseVersion || ai.version));
     return cachedAI(userId, head.id, cacheId, async () => ({ ...applyRevisionReply(await ai.revise(input), part, state.batches.find(b => b.id === part.batchId).inputTextSnapshot), revision: storyRevision(event), instruction }));
+  }
+  async function draftBio(userId, data) {
+    const { head, member } = await access(userId, data.personId);
+    if (member.permission !== 'owner' && !member.storyOwner) failure('FORBIDDEN', '只有本人或档案管理人可以草拟生平');
+    const state = await stateFor(head);
+    const stories = (state.events || [])
+      .filter(e => e.status === 'confirmed')
+      .map(e => ({ title: e.title, time: e.time && e.time.raw || '', location: e.location || '', summary: e.summary, isMilestone: !!e.isMilestone }))
+      .slice(0, 40);
+    if (!stories.length) failure('VALIDATION_ERROR', '请先积累至少一篇入馆故事后再草拟生平');
+    const p = state.person || head.person;
+    const input = {
+      person: {
+        name: p.name,
+        gender: p.gender || '',
+        birthDate: p.birthDate || String(p.birthYear || ''),
+        deathDate: p.deathDate || String(p.deathYear || ''),
+        birthPlace: p.birthPlace || '',
+        occupation: p.occupation || '',
+        identityTags: p.identityTags || []
+      },
+      stories
+    };
+    const cacheId = id('bio', head.id + ':' + hash(JSON.stringify(input)) + ':' + (ai.version || 'v1'));
+    return cachedAI(userId, head.id, cacheId, async () => {
+      if (ai && ai.draftBio) return { bio: await ai.draftBio(input) };
+      // Deterministic grounded fallback when AI key is not set
+      const lifeSpan = p.birthDate ? (p.deathDate ? p.birthDate + '—' + p.deathDate : p.birthDate + '出生') : '';
+      const intro = [p.name, lifeSpan, p.birthPlace ? '生于' + p.birthPlace : '', p.occupation ? '曾从事' + p.occupation : '']
+        .filter(Boolean)
+        .join('，');
+      const highlights = stories.slice(0, 5).map(s => (s.time ? s.time + '，' : '') + s.title).join('；');
+      return { bio: (intro ? intro + '。' : '') + (highlights ? '一生中留下的重要片段包括：' + highlights + '。' : '') };
+    });
   }
   async function guide(userId, data) {
     const { head, member } = await access(userId, data.personId);
@@ -500,15 +576,15 @@ function createService(store, media, ai) {
     try {
     const ids = head.deletedRecords || [], job = head.purgeRecord;
     await feedback.purgeEvents(personId, job.eventIds);
-    const retainedAssets = new Set((await stateFor(head)).records.flatMap(r => [r.audioAssetId, ...(r.photos || []).map(p => p.assetId)]).filter(Boolean));
+    const retainedAssets = new Set((await stateFor(head)).records.flatMap(r => [r.audioAssetId, ...(r.photos || []).map(p => p.assetId), ...(r.attachments || []).map(a => a.assetId)]).filter(Boolean));
     // Rewrite each historical snapshot, retaining every other record.
     // 历史版本会共用内容哈希相同的块，必须顺序改写，避免事务写入同一文档。
     for (const old of await store.all('history', { id: personId })) {
       const original = await stateFor(old);
-      original.records.filter(r => !ids.includes(r.id)).forEach(r => { if (r.audioAssetId) retainedAssets.add(r.audioAssetId); (r.photos || []).forEach(p => retainedAssets.add(p.assetId)); });
+      original.records.filter(r => !ids.includes(r.id)).forEach(r => { if (r.audioAssetId) retainedAssets.add(r.audioAssetId); (r.photos || []).forEach(p => retainedAssets.add(p.assetId)); (r.attachments || []).forEach(a => retainedAssets.add(a.assetId)); });
       if (!original.records.some(r => ids.includes(r.id))) continue;
       const state = removeRecords(original, ids), chunks = await writeChunks(personId, state, true);
-      state.records.forEach(r => { if (r.audioAssetId) retainedAssets.add(r.audioAssetId); (r.photos || []).forEach(p => retainedAssets.add(p.assetId)); });
+      state.records.forEach(r => { if (r.audioAssetId) retainedAssets.add(r.audioAssetId); (r.photos || []).forEach(p => retainedAssets.add(p.assetId)); (r.attachments || []).forEach(a => retainedAssets.add(a.assetId)); });
       const { _key, ...value } = old;
       await store.set('history', _key, { ...value, chunks, deletedRecords: ids, nodeCount: state.events.filter(e => e.status === 'confirmed').length });
     }
@@ -580,7 +656,7 @@ function createService(store, media, ai) {
       if (current.revision !== head.revision || current.purgeRecord) failure('CONFLICT', '资料已变化，请重新同步后删除');
       await tx.set('people', head.id, { ...current, chunks, deletedRecords, revision: head.revision + 1,
         nodeCount: after.events.filter(e => e.status === 'confirmed').length, updatedAt: Date.now(),
-        purgeRecord: { recordId: data.recordId, eventIds: before.events.filter(e => !after.events.some(a => a.id === e.id)).map(e => e.id), assets: [...new Set(removed.flatMap(r => [r.audioAssetId, ...(r.photos || []).map(p => p.assetId)]).filter(Boolean))] } });
+        purgeRecord: { recordId: data.recordId, eventIds: before.events.filter(e => !after.events.some(a => a.id === e.id)).map(e => e.id), assets: [...new Set(removed.flatMap(r => [r.audioAssetId, ...(r.photos || []).map(p => p.assetId), ...(r.attachments || []).map(a => a.assetId)]).filter(Boolean))] } });
     });
     await finishDeletion(head.id);
     await reminders.clearInvalid(head.id);
@@ -607,6 +683,14 @@ function createService(store, media, ai) {
     if (Object.prototype.hasOwnProperty.call(merges, data.action)) return merges[data.action](userId, data);
     if (Object.prototype.hasOwnProperty.call(governance.actions, data.action)) return governance.actions[data.action](userId, data);
     if (Object.prototype.hasOwnProperty.call(collaboration, data.action)) return collaboration[data.action](userId, data);
+    if (Object.prototype.hasOwnProperty.call(audit.actions, data.action)) return audit.actions[data.action](userId, data);
+    if (Object.prototype.hasOwnProperty.call(privateMemo.actions, data.action)) return privateMemo.actions[data.action](userId, data);
+    if (Object.prototype.hasOwnProperty.call(moments.actions, data.action)) return moments.actions[data.action](userId, data);
+    if (Object.prototype.hasOwnProperty.call(voiceBox.actions, data.action)) return voiceBox.actions[data.action](userId, data);
+    if (Object.prototype.hasOwnProperty.call(memorials.actions, data.action)) return memorials.actions[data.action](userId, data);
+    if (Object.prototype.hasOwnProperty.call(familyHall.actions, data.action)) return familyHall.actions[data.action](userId, data);
+    if (Object.prototype.hasOwnProperty.call(partnerLinks.actions, data.action)) return partnerLinks.actions[data.action](userId, data);
+    if (data.action === 'draftBio') return draftBio(userId, data);
     if (data.action === 'catalog') return catalog(userId);
     if (data.action === 'completeOnboarding') return completeOnboarding(userId, data);
     if (data.action === 'createFamily') return createFamily(userId, data);

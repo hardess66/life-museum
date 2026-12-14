@@ -33,6 +33,10 @@
 
     <view class="subheading tools-heading">家庭协作与工具</view>
     <view class="family-tools">
+      <button class="tool-entry" data-page="family-hall" bindtap="openFamilyPage">
+        <image class="tool-entry-icon" src="/assets/ui/museum-ink.png" mode="aspectFit" aria-hidden="true" />
+        <text>家庭馆</text>
+      </button>
       <button class="tool-entry" data-page="relations" bindtap="openFamilyPage">
         <image class="tool-entry-icon" src="/assets/ui/relations-ink.png" mode="aspectFit" aria-hidden="true" />
         <text>关系网与族谱</text>

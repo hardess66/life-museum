@@ -11,6 +11,7 @@ Component({
     toggleTime() { this.setData({ detailedTime: !this.data.detailedTime }); },
     chooseType(e) { const value = JSON.parse(JSON.stringify(this.data.value)); value.type = this.data.types[Number(e.detail.value)]; this.triggerEvent('change', { value }); },
     choosePrecision(e) { const value = JSON.parse(JSON.stringify(this.data.value)); const precision = PRECISIONS[Number(e.detail.value)]; value.time.precision = precision; if (['unknown', 'age'].includes(precision)) { value.time.startYear = null; value.time.endYear = null; value.time.month = null; value.time.day = null; } if (!['day', 'month'].includes(precision)) value.time.month = null; if (precision !== 'day') value.time.day = null; if (precision !== 'range') value.time.endYear = null; value.time.raw = calendarLabel(value.time); this.triggerEvent('change', { value }); },
-    approximate(e) { const value = JSON.parse(JSON.stringify(this.data.value)); value.time.approximate = e.detail.value; value.time.raw = calendarLabel(value.time); this.triggerEvent('change', { value }); }
+    approximate(e) { const value = JSON.parse(JSON.stringify(this.data.value)); value.time.approximate = e.detail.value; value.time.raw = calendarLabel(value.time); this.triggerEvent('change', { value }); },
+    milestone(e) { const value = JSON.parse(JSON.stringify(this.data.value)); value.isMilestone = !!e.detail.value; this.triggerEvent('change', { value }); }
   }
 });

@@ -1,5 +1,15 @@
 const { sortEvents, formatTime } = require('../utils/events');
-const { storyPhotoIds } = require('./storyLinks');
+const { storyPhotoIds, storyRecordIds } = require('./storyLinks');
+const { voiceSources } = require('./guidance');
+
+function storyVoicePaths(state, event) {
+  const ids = new Set(storyRecordIds(event));
+  const records = state.records || [];
+  records.filter(r => ids.has(r.id) && r.guidance).forEach(r =>
+    (r.guidance.messages || []).forEach(m => voiceSources(m).forEach(id => ids.add(id)))
+  );
+  return records.filter(r => ids.has(r.id) && r.audioPath).map(r => r.audioPath);
+}
 
 function splitTimelineDate(time, yearLabel) {
   const year = time && time.startYear;
@@ -28,11 +38,14 @@ function familyTimeline(states) {
     const exact = ['day', 'month', 'year'].includes(e.time.precision) && !e.time.approximate;
     const yearLabel = formatTime(e.time);
     const peopleList = (e.people || []).filter(Boolean);
+    const voicePaths = storyVoicePaths(state, e);
     return { id: e.id, personId: person.id, personName: person.name, key: person.id + '/' + e.id,
       title: e.title, summary: e.summary, time: e.time, year: yearLabel,
+      type: e.type || '', location: e.location || '', isMilestone: !!e.isMilestone,
       ...splitTimelineDate(e.time, yearLabel),
       age: exact && birth && year >= birth ? year - birth + ' 岁' : '',
       people: peopleList.join('、'), peopleList, photos: storyPhotoIds(state, e).slice(0, 4),
+      voicePaths, hasVoice: voicePaths.length > 0,
       undated: !year };
   }));
   let previous;

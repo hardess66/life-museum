@@ -3,22 +3,81 @@ const account = require('../../services/account');
 const cloud = require('../../services/cloudClient');
 const { openPage } = require('../../utils/navigation');
 const { familyTimeline, featured } = require('../../services/museum');
+const { createPlayer } = require('../../services/audio');
+const { uid } = require('../../services/repository');
+const { modal } = require('../../utils/page');
 const haptics = require('../../utils/haptics');
 
+const MOOD_TAGS = ['暖心', '幽默', '坚韧', '手艺', '关爱', '难忘'];
+
 Page(readablePage({
-  data: { view: 'mine', filterPersonId: '', familyTabs: [], showHomeLink: false, cards: [], loading: true, error: '', hasMore: false },
+  data: {
+    view: 'mine',
+    mode: 'timeline',
+    filterPersonId: '',
+    familyTabs: [],
+    showHomeLink: false,
+    cards: [],
+    moments: [],
+    momentsLoading: false,
+    showMomentForm: false,
+    momentContent: '',
+    momentRole: '',
+    moodTags: MOOD_TAGS,
+    momentMood: '暖心',
+    momentBusy: false,
+    playingCardKey: '',
+    memorialPerson: null,
+    activePersonId: '',
+    activeFamilyId: '',
+    showQuickMenu: false,
+    loading: true,
+    error: '',
+    hasMore: false
+  },
+  onLoad(q) {
+    if (q && q.tab === 'moments') this.setData({ mode: 'moments' });
+    if (q && q.create === '1') this._openMomentOnShow = true;
+    if (q && q.view === 'family') this.setData({ view: 'family' });
+    if (q && q.personId) this._requestedPersonId = q.personId;
+  },
   onShow() {
+    this._live = true;
     this.setData({ showHomeLink: getCurrentPages().length <= 1 });
+    this._player = createPlayer(
+      (playing) => {
+        if (this._live && !playing) this.setData({ playingCardKey: '' });
+      },
+      (err) => {
+        if (this._live) this.setData({ playingCardKey: '', error: err.message });
+      }
+    );
     this.reload();
   },
-  onHide() { this._epoch++; },
-  onUnload() { this._epoch++; },
+  onHide() {
+    this._live = false;
+    this._epoch++;
+    if (this._player) { this._player.destroy(); this._player = null; }
+    this.setData({ playingCardKey: '' });
+  },
+  onUnload() {
+    this._live = false;
+    this._epoch++;
+    if (this._player) { this._player.destroy(); this._player = null; }
+  },
   switchView(e) {
     const view = e.currentTarget.dataset.view;
     if (view === this.data.view) return;
     haptics.tap();
     this.setData({ view, filterPersonId: '', error: '' });
     this.reload();
+  },
+  switchMode(e) {
+    const mode = e.currentTarget.dataset.mode;
+    if (mode === this.data.mode) return;
+    haptics.tap();
+    this.setData({ mode, error: '' });
+    if (mode === 'moments') this.loadMoments();
   },
   filterPerson(e) {
     const id = e.currentTarget.dataset.id || '';
@@ -27,8 +86,36 @@ Page(readablePage({
     this.setData({ filterPersonId: id });
     this._limit = 12;
     this.render();
+    this.updateMemorialHeader();
+    if (this.data.mode === 'moments') this.loadMoments();
+  },
+  targetPersonId() {
+    if (this.data.view === 'family' && this.data.filterPersonId) return this.data.filterPersonId;
+    return this.data.activePersonId;
+  },
+  updateMemorialHeader() {
+    const targetId = this.targetPersonId();
+    const state = (this._visibleStates || []).find(s => s.person && s.person.id === targetId);
+    const p = state && state.person;
+    if (p && p.deceased) {
+      const span = [p.birthDate || p.birthYear || '', p.deathDate || p.deathYear || ''].filter(Boolean).join(' — ');
+      this.setData({
+        memorialPerson: {
+          id: p.id,
+          name: p.name,
+          span,
+          occupation: p.occupation || '',
+          birthPlace: p.birthPlace || '',
+          identityTags: p.identityTags || [],
+          bio: p.bio || ''
+        }
+      });
+    } else {
+      this.setData({ memorialPerson: null });
+    }
   },
   applyStates(visible, family) {
+    this._visibleStates = visible;
     this._feedbackCache = this._feedbackCache || new Map();
     this._allCards = familyTimeline(visible).map(c => ({
       ...c,
@@ -38,11 +125,25 @@ Page(readablePage({
       ? visible.map(s => ({ id: s.person.id, name: s.person.name }))
       : [];
     const feature = featured(visible.map(s => s.person), family.anniversaries, visible.flatMap(s => s.events));
+    const activePersonId =
+      (this._requestedPersonId && visible.some(s => s.person.id === this._requestedPersonId) && this._requestedPersonId) ||
+      (visible[0] && visible[0].person.id) ||
+      account.active().personId;
     this.setData({
+      activePersonId,
+      activeFamilyId: family.id,
       familyTabs,
       filterPersonId: familyTabs.some(t => t.id === this.data.filterPersonId) ? this.data.filterPersonId : '',
       featureTitle: feature.personId || feature.eventId ? feature.title : ''
     });
+    this.updateMemorialHeader();
+    if (this._openMomentOnShow) {
+      this._openMomentOnShow = false;
+      this.setData({ mode: 'moments', showMomentForm: true });
+      this.loadMoments();
+    } else if (this.data.mode === 'moments') {
+      this.loadMoments();
+    }
   },
   async reload() {
     const epoch = this._epoch = (this._epoch || 0) + 1;
@@ -51,9 +152,8 @@ Page(readablePage({
     try {
       const session = account.snapshot(), context = account.active();
       const family = session.families.find(f => f.id === context.familyId);
-      const people = family.people.filter(p => p.permission !== 'none' && (this.data.view === 'mine' ? p.isSelf : !p.isSelf));
+      const people = family.people.filter(p => p.permission !== 'none' && (this.data.view === 'mine' ? p.id === context.personId : p.id !== context.personId));
 
-      // Step 1: 0ms local-first instant render from existing in-memory/local vaults
       const localStates = people.map(p => {
         try {
           const s = account.forContext(account.personContext(p.id)).read();
@@ -70,7 +170,6 @@ Page(readablePage({
         this.setData({ cards: [], familyTabs: [], featureTitle: '', loading: true, error: '', hasMore: false });
       }
 
-      // Step 2: Silent background cloud sync & feedback refresh
       const errors = [];
       const states = await Promise.all(people.map(async p => {
         const repo = account.forContext(account.personContext(p.id));
@@ -131,6 +230,123 @@ Page(readablePage({
         }
       }).catch(() => { if (epoch === this._epoch) this._images.delete(id); });
     }));
+  },
+  async playCardVoice(e) {
+    const idx = e.currentTarget.dataset.index;
+    const card = this.data.cards[idx];
+    if (!card || !card.voicePaths || !card.voicePaths.length) return;
+    haptics.tap();
+    if (this.data.playingCardKey === card.key) {
+      if (this._player) this._player.stop();
+      this.setData({ playingCardKey: '' });
+      return;
+    }
+    this.setData({ playingCardKey: card.key, error: '' });
+    try {
+      await this._player.play(card.voicePaths[0], card.personId);
+    } catch (err) {
+      if (this._live) this.setData({ playingCardKey: '', error: err.message });
+    }
+  },
+  async loadMoments() {
+    const personId = this.targetPersonId();
+    if (!personId) return;
+    this.setData({ momentsLoading: true });
+    try {
+      const res = await cloud.call('listMoments', { personId });
+      if (this._live) this.setData({ moments: res.moments || [] });
+    } catch (e) {
+      if (this._live) this.setData({ error: e.message });
+    } finally {
+      if (this._live) this.setData({ momentsLoading: false });
+    }
+  },
+  toggleMomentForm() {
+    this.setData({ showMomentForm: !this.data.showMomentForm, error: '' });
+  },
+  inputMoment(e) {
+    this.setData({ [e.currentTarget.dataset.field]: e.detail.value });
+  },
+  pickMood(e) {
+    this.setData({ momentMood: e.currentTarget.dataset.mood });
+  },
+  async saveMoment() {
+    const personId = this.targetPersonId();
+    if (!personId || this.data.momentBusy) return;
+    const content = String(this.data.momentContent || '').trim();
+    if (!content) {
+      this.setData({ error: '请写下对 TA 的一个温暖瞬间或印象' });
+      return;
+    }
+    this.setData({ momentBusy: true, error: '' });
+    try {
+      await cloud.call('createMoment', {
+        personId,
+        requestId: uid('moment'),
+        content,
+        authorRole: this.data.momentRole,
+        moodTag: this.data.momentMood
+      });
+      this.setData({ momentContent: '', momentRole: '', showMomentForm: false });
+      await this.loadMoments();
+      wx.showToast({ title: '已贴上印象墙', icon: 'success' });
+    } catch (e) {
+      this.setData({ error: e.message });
+    } finally {
+      this.setData({ momentBusy: false });
+    }
+  },
+  async deleteMoment(e) {
+    const personId = this.targetPersonId();
+    const momentId = e.currentTarget.dataset.id;
+    const ok = await modal({ title: '删除这条温暖瞬间？', confirmColor: '#a33c37' });
+    if (!ok.confirm) return;
+    try {
+      await cloud.call('deleteMoment', { personId, momentId });
+      await this.loadMoments();
+    } catch (err) {
+      this.setData({ error: err.message });
+    }
+  },
+  openQuickMenu() {
+    haptics.tap();
+    this.setData({ showQuickMenu: true });
+  },
+  closeQuickMenu() {
+    this.setData({ showQuickMenu: false });
+  },
+  blockTouch() {},
+  quickAction(e) {
+    const action = e.currentTarget.dataset.action;
+    this.setData({ showQuickMenu: false });
+    const personId = this.targetPersonId();
+    const familyId = this.data.activeFamilyId || (account.snapshot() && account.snapshot().familyId) || '';
+    if (action === 'moment') {
+      this.setData({ mode: 'moments', showMomentForm: true });
+      this.loadMoments();
+    } else if (action === 'memorial') {
+      openPage(this, { url: '/pages/memorials/index?personId=' + encodeURIComponent(personId) + '&create=1' });
+    } else if (action === 'milestone') {
+      openPage(this, { url: '/pages/editor/index' });
+    } else if (action === 'relation') {
+      const session = account.snapshot();
+      const family = session && session.families.find(f => f.id === familyId);
+      const isAdmin = family && (family.adminId ? family.adminId === session.user.id : family.role === 'owner');
+      if (!isAdmin) {
+        this.setData({ error: '只有家庭管理员可以添加家人关系' });
+        return;
+      }
+      openPage(this, { url: '/pages/profile/index?create=1&familyId=' + encodeURIComponent(familyId) });
+    }
+  },
+  openSubFeature(e) {
+    const page = e.currentTarget.dataset.page;
+    const personId = this.targetPersonId();
+    const familyId = this.data.activeFamilyId || (account.snapshot() && account.snapshot().familyId) || '';
+    const query = page === 'family-hall'
+      ? '?familyId=' + encodeURIComponent(familyId)
+      : '?personId=' + encodeURIComponent(personId) + '&familyId=' + encodeURIComponent(familyId);
+    openPage(this, { url: '/pages/' + page + '/index' + query });
   },
   imageLoaded(e) {
     const { index, photo } = e.currentTarget.dataset;
