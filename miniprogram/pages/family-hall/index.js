@@ -154,7 +154,10 @@ Page(readablePage({
     try {
       let photoAssetId = '';
       if (this.data.uploadPhotoPath) {
-        const personId = account.active().personId;
+        const session = account.snapshot();
+        const fam = session && session.families.find(f => f.id === this._familyId);
+        const targetPerson = fam && (fam.people.find(p => p.isSelf && p.permission !== 'none') || fam.people.find(p => p.permission !== 'none'));
+        const personId = (targetPerson && targetPerson.id) || account.active().personId;
         const asset = await cloud.call('reserveAsset', {
           personId,
           uploadId: uid('hall'),

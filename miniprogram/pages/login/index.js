@@ -4,7 +4,7 @@ const { phoneAuthorizationError } = require('../../services/phoneAuthorization')
 Page(readablePage({
   data: { busy: false, error: '', returning: false, privacyReady: false, privacyChecking: false, privacyNeeded: false, showPrivacy: false, privacyName: '小程序隐私保护指引' },
   onLoad(query) {
-    this._comments = query && query.comments; this._storyShare = query && query.storyShare; this._join = query && query.join; this._manual = query && query.manual === '1'; this._reminder = query && query.reminder; this._invite = query && query.invite;
+    this._comments = query && query.comments; this._storyShare = query && query.storyShare; this._join = query && query.join; this._manual = query && query.manual === '1'; this._reminder = query && query.reminder; this._invite = query && query.invite; this._memorialSubmit = query && query.memorialSubmit;
     const cached = wx.getStorageSync('life.session.v2');
     this.setData({ returning: !!(cached && cached.user && cached.user.phoneVerified) });
     if (!this.data.returning) this.checkPrivacy();
@@ -59,6 +59,7 @@ Page(readablePage({
       }
       if (this._join) { wx.redirectTo({ url: '/pages/family-join/index?code=' + encodeURIComponent(this._join === 'start' ? '' : this._join) }); return; }
       if (this._invite) { wx.redirectTo({ url: '/pages/invite/index?token=' + encodeURIComponent(this._invite) }); return; }
+      if (this._memorialSubmit) { wx.redirectTo({ url: '/pages/memorial-submit/index?token=' + encodeURIComponent(this._memorialSubmit) }); return; }
       if (this._reminder) {
         const target = await require('../../services/cloudClient').call('reminderResolve', { reminderId: this._reminder });
         await account.select(target.familyId, target.personId); this._reminder = null;

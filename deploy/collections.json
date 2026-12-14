@@ -20,5 +20,15 @@
   "lm_joinCodes",
   "lm_merges",
   "lm_familyNotices",
-  "lm_storyNotices"
+  "lm_storyNotices",
+  "lm_auditLogs",
+  "lm_privateMemos",
+  "lm_memorials",
+  "lm_memorialInvites",
+  "lm_moments",
+  "lm_voiceCapsules",
+  "lm_portraitMeta",
+  "lm_familyHall",
+  "lm_familyHallItems",
+  "lm_partnerLinks"
 ]

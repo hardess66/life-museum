@@ -19,19 +19,20 @@ Page(readablePage({
     this._token = (q && q.token) || '';
   },
   async onShow() {
-    if (!account.snapshot()) {
-      wx.reLaunch({ url: '/pages/login/index' });
-      return;
-    }
     if (!this._token) {
       this.setData({ loading: false, error: '征集链接无效' });
       return;
     }
     this.setData({ loading: true, error: '' });
     try {
+      if (!account.snapshot()) await account.login();
       const res = await cloud.call('previewMemorialInvite', { token: this._token });
       this.setData({ personName: res.personName, note: res.note || '', loading: false });
     } catch (e) {
+      if (e.code === 'PHONE_REQUIRED') {
+        wx.redirectTo({ url: '/pages/login/index?memorialSubmit=' + encodeURIComponent(this._token) });
+        return;
+      }
       this.setData({ loading: false, error: e.message });
     }
   },
