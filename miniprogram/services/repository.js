@@ -90,6 +90,8 @@ function createRepository(storage, options = {}) {
         if (birthPlace.length > 100) error('VALIDATION_ERROR', '出生地最多 100 字');
         const occupation = data.occupation === undefined ? String(old.occupation || '') : String(data.occupation || '').trim();
         if (occupation.length > 60) error('VALIDATION_ERROR', '职业最多 60 字');
+        const customKinship = data.customKinship === undefined ? String(old.customKinship || '') : String(data.customKinship || '').trim();
+        if (customKinship.length > 16) error('VALIDATION_ERROR', '家庭习惯称呼最多 16 字');
         let identityTags = old.identityTags || [];
         if (data.identityTags !== undefined) {
           if (!Array.isArray(data.identityTags)) error('VALIDATION_ERROR', '身份标签格式不正确');
@@ -101,7 +103,7 @@ function createRepository(storage, options = {}) {
         s.person = Object.assign({}, s.person || { id: uid('person'), createdAt: clock() }, {
           name, birthYear: birth.year, birthDate: birth.date,
           deathYear: deceased ? death.year : null, deathDate: deceased ? death.date : '',
-          gender, deceased, birthPlace, occupation, identityTags, bio, updatedAt: clock()
+          gender, deceased, birthPlace, occupation, customKinship, identityTags, bio, updatedAt: clock()
         });
         return s.person;
       });

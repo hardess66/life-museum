@@ -10,7 +10,7 @@ const library = require('./hippo-icons.json');
 const directory = path.resolve(__dirname, '../miniprogram/assets/ui');
 async function run() {
   fs.mkdirSync(directory, { recursive: true });
-  const variants = { ink: '#202124', blue: '#205fcc', muted: '#656b73', white: '#ffffff' };
+  const variants = { ink: '#242a30', blue: '#2d5a7b', muted: '#5c6670', white: '#ffffff' };
   for (const [name, icon] of Object.entries(library.icons)) {
     for (const [tone, color] of Object.entries(variants)) {
       const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" fill="${color}">${icon.paths.map(d => `<path d="${d}"/>`).join('')}</svg>`;

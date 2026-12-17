@@ -34,6 +34,10 @@ module.exports = function chatPage() {
     Object.assign({}, base, inlineVoice.methods, card.methods, {
       data: Object.assign({}, base.data, inlineVoice.data, {
         sidebarOpen: false,
+        switcherOpen: false,
+        switchingPerson: false,
+        isSelfPerson: true,
+        switchablePeople: [],
         history: [],
         activeHistory: [],
         archivedHistory: [],
@@ -89,6 +93,7 @@ module.exports = function chatPage() {
           const account = require('./account');
           this._personId = state.person.id;
           this.setData({ person: state.person, canChat: account.active().permission !== 'view' });
+          this.refreshSwitchablePeople();
           if (!this.data.canChat) {
             this.loadHistory();
             return;
@@ -281,6 +286,60 @@ module.exports = function chatPage() {
       sidebarPage(e) {
         this.closeSidebar();
         if (this.flushDraft()) openPage(this, { url: '/pages/' + e.currentTarget.dataset.page + '/index' });
+      },
+      refreshSwitchablePeople() {
+        const account = require('./account');
+        const session = account.snapshot();
+        const active = account.active();
+        const family = session && active && (session.families || []).find((f) => f.id === active.familyId);
+        const list = ((family && family.people) || [])
+          .filter((p) => p.permission === 'owner' || p.permission === 'contribute')
+          .map((p) => ({
+            id: p.id,
+            name: p.name,
+            initial: p.name.slice(0, 1),
+            isSelf: !!p.isSelf,
+            deceased: !!p.deceased,
+            active: p.id === active.personId,
+            roleLabel: p.isSelf ? '记录自己的故事' : p.deceased ? '为已故亲人补录回忆' : '代家人记录回忆'
+          }));
+        const cur = list.find((p) => p.active);
+        this.setData({
+          switchablePeople: list,
+          isSelfPerson: !cur || !!cur.isSelf
+        });
+      },
+      openPersonSwitcher() {
+        if (this.data.voiceBusy || this.data.photoBusy || this.data.asking || this.data.extracting) return;
+        this.refreshSwitchablePeople();
+        if ((this.data.switchablePeople || []).length <= 1) return;
+        haptics.tap();
+        if (typeof wx !== 'undefined' && wx.hideKeyboard) wx.hideKeyboard();
+        this.setData({ switcherOpen: true, inputFocus: false });
+      },
+      closePersonSwitcher() {
+        this.setData({ switcherOpen: false });
+      },
+      async pickActivePerson(e) {
+        const nextId = e.currentTarget.dataset.id;
+        if (!nextId || this.data.switchingPerson) return;
+        const account = require('./account');
+        const active = account.active();
+        if (active && nextId === active.personId) {
+          this.setData({ switcherOpen: false });
+          return;
+        }
+        if (!this.flushDraft()) return;
+        haptics.tap();
+        this.setData({ switchingPerson: true, error: '' });
+        try {
+          await account.select(active.familyId, nextId);
+          this.setData({ switcherOpen: false, switchingPerson: false });
+          this._query = {};
+          this.initialize();
+        } catch (err) {
+          this.setData({ switchingPerson: false, error: err.message });
+        }
       },
       openHistory(e) {
         if (this.data.asking || this.data.extracting || this.data.photoBusy || !this.flushDraft()) return;

@@ -102,19 +102,20 @@ function createMockEnv() {
   return { store, media, files, service, ctx, uidOf, registerUser, uploadReadyAsset };
 }
 
-test('1. + 号快捷入口仅出现在博物馆与关系网，聊天首页保持极简且无 + 号', () => {
+test('1. + 号快捷入口按场景语境化出现在博物馆与家族页，聊天首页保持极简且无 + 号', () => {
   const lifeWxml = fs.readFileSync(path.join(__dirname, '../miniprogram/pages/life/index.wxml'), 'utf8');
   const museumWxml = fs.readFileSync(path.join(__dirname, '../miniprogram/pages/museum/index.wxml'), 'utf8');
   const relationsWxml = fs.readFileSync(path.join(__dirname, '../miniprogram/pages/relations/index.wxml'), 'utf8');
   assert.doesNotMatch(lifeWxml, /fab-add|openQuickMenu/);
   assert.match(lifeWxml, /attachment-ink\.png/);
-  for (const view of [museumWxml, relationsWxml]) {
-    assert.match(view, /fab-add/);
-    assert.match(view, /记温暖瞬间/);
-    assert.match(view, /写纪念文章/);
-    assert.match(view, /补人生节点/);
-    assert.match(view, /加家人关系/);
-  }
+  assert.match(museumWxml, /fab-add/);
+  assert.match(museumWxml, /记温暖瞬间/);
+  assert.match(museumWxml, /写纪念文章/);
+  assert.match(museumWxml, /补人生节点/);
+  assert.match(museumWxml, /留声匣/);
+  assert.match(relationsWxml, /fab-add/);
+  assert.match(relationsWxml, /添加新家人/);
+  assert.match(relationsWxml, /联结伴侣关系网/);
 });
 
 test('2. 个人资料库渐进选填、里程碑与 AI 草拟生平', async () => {
@@ -538,9 +539,19 @@ test('8. 亲属四分类与视角切换 + 合并影响预览与冲突拦截 + �
   assert.equal(gMe.kinshipCategory('wife').code, 'spouse');
   assert.equal(gMe.kinshipCategory('fil').code, 'inlaw');
   assert.equal(gMe.kinship('fil'), '岳父');
-  // Core-first focusOnly hides sibling and in-law father until expanded
+  // Core-first focusOnly hides sibling and in-law father until expanded; local branch expansion reveals sibling only
   const gCore = graph(fam, { focusOnly: true });
   assert.equal(gCore.hiddenBranchCount, 2);
+  assert.equal(gCore.byId.get('dad').hiddenNeighborCount, 1);
+  assert.equal(gCore.byId.get('wife').hiddenNeighborCount, 1);
+  const gPartial = graph(fam, { focusOnly: true, expandedIds: ['dad'] });
+  assert.equal(gPartial.hiddenBranchCount, 1);
+  assert.ok(gPartial.nodes.some((n) => n.id === 'sis'));
+  assert.ok(!gPartial.nodes.some((n) => n.id === 'fil'));
+  // Relative generation labels & exception-only visual labels
+  assert.equal(gMe.guides.find((row) => row.level === gMe.focusLevel).relativeLabel, '同辈');
+  assert.equal(gMe.guides.find((row) => row.level === gMe.focusLevel - 1).relativeLabel, '父辈');
+  assert.equal(gMe.exceptionLabels.length, 0);
   // Switch focus to wife -> fil becomes direct father, dad becomes in-law 公公!
   const gWife = graph(fam, { focusId: 'wife' });
   assert.equal(gWife.kinshipCategory('fil').code, 'direct');
@@ -589,6 +600,10 @@ test('8. 亲属四分类与视角切换 + 合并影响预览与冲突拦截 + �
   // Husband + Wife + single deduplicated child = 3 nodes (NOT 4)
   assert.equal(linked.people.length, 3);
   assert.ok(linked.edges.some(e => e.type === 'spouse'));
+  // Active partner link list exposes candidate people from both families for shared child pairing UI
+  const linkList = await env.service.handle(husband.ctx, { action: 'listPartnerLinks', familyId: husband.familyId });
+  assert.equal(linkList.links[0].peopleA.length, 1);
+  assert.equal(linkList.links[0].peopleB.length, 1);
   // Both families remain independent (not merged)
   assert.equal((await env.store.get('families', wife.familyId)).mergedInto, undefined);
 

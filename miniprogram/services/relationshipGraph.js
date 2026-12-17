@@ -1,4 +1,5 @@
 const { createTreeRules } = require('./familyTreeRules');
+const { THEME } = require('./theme');
 // Local keys identify preview nodes only. Persisted edges always come from the server.
 const { treeCatalog } = createTreeRules((...parts) => parts.map(encodeURIComponent).join(':'));
 
@@ -11,26 +12,47 @@ const KIN_CATEGORIES = {
   other: '其他亲属'
 };
 
-// Muted, legible orthogonal bus track palette aligned with miniprogram/app.wxss light-grey wash.
+// Retained as exported constant for compatibility; actual visual lines use semantic focus/muted tones.
 const TRACK_COLORS = [
-  '#575f69',
-  '#426653',
-  '#45617a',
-  '#785321',
-  '#7b5263',
-  '#5a6b54'
+  THEME.tree.lineDefault,
+  THEME.tree.lineDefault,
+  THEME.tree.lineDefault,
+  THEME.tree.lineDefault,
+  THEME.tree.lineDefault,
+  THEME.tree.lineDefault
 ];
 
-const NODE_W = 104;
-const NODE_H = 68;
-const COUPLE_GAP = 124;
-const SIBLING_GAP = 124;
-const FAMILY_GAP = 152;
-const COMP_GAP = 176;
-const LEVEL_H = 174;
-const PAD_X = 124;
-const PAD_RIGHT = 64;
-const PAD_Y = 58;
+const NODE_W = 122;
+const NODE_H = 66;
+const COUPLE_GAP = 148;
+const SIBLING_GAP = 148;
+const FAMILY_GAP = 176;
+const COMP_GAP = 196;
+const LEVEL_H = 158;
+const PAD_X = 110;
+const PAD_RIGHT = 80;
+const PAD_Y = 72;
+
+const RELATIVE_GEN_LABELS = {
+  '-4': '高祖辈',
+  '-3': '曾祖辈',
+  '-2': '祖辈',
+  '-1': '父辈',
+  0: '同辈',
+  1: '子辈',
+  2: '孙辈',
+  3: '曾孙辈',
+  4: '玄孙辈'
+};
+
+function relativeGenerationLabel(level, focusLevel) {
+  if (typeof focusLevel !== 'number') return '第 ' + (level + 1) + ' 代';
+  const diff = level - focusLevel;
+  if (Object.prototype.hasOwnProperty.call(RELATIVE_GEN_LABELS, String(diff))) {
+    return RELATIVE_GEN_LABELS[String(diff)];
+  }
+  return '第 ' + (level + 1) + ' 代';
+}
 
 function isBirthEdge(edge) {
   return edge && edge.type === 'parent' && edge.kind !== 'adoptive' && edge.kind !== 'step';
@@ -273,25 +295,43 @@ function countExactCrossings(parentRoutes) {
 function graph(family, options = {}) {
   const tree = treeCatalog(family, family.people);
   const hints = tree.treeGenderHints || {};
-  const people = (family.people || []).map((p) => ({
-    id: p.id,
-    name: p.name,
-    initial: p.name.slice(0, 1),
-    gender: p.gender || hints[p.id] || '',
-    birthYear: p.birthYear,
-    deceased: p.deceased,
-    isSelf: p.isSelf,
-    side: p.side || '',
-    familyTag: p.familyTag || '',
-    avatar: p.avatar || (p.person && p.person.avatar) || ''
-  }));
+  const people = (family.people || []).map((p) => {
+    const detail = p.person || {};
+    return {
+      id: p.id,
+      name: p.name,
+      initial: p.name.slice(0, 1),
+      gender: p.gender || detail.gender || hints[p.id] || '',
+      birthYear: p.birthYear || detail.birthYear || null,
+      birthDate: p.birthDate || detail.birthDate || '',
+      deathDate: p.deathDate || detail.deathDate || '',
+      deceased: !!(p.deceased || detail.deceased),
+      isSelf: !!p.isSelf,
+      claimed: !!p.claimed,
+      permission: p.permission || 'none',
+      canInvite: !!p.canInvite,
+      nodeCount: Number(p.nodeCount || 0),
+      occupation: p.occupation || detail.occupation || '',
+      birthPlace: p.birthPlace || detail.birthPlace || '',
+      identityTags: Array.isArray(p.identityTags)
+        ? p.identityTags
+        : Array.isArray(detail.identityTags)
+          ? detail.identityTags
+          : [],
+      bio: p.bio || detail.bio || '',
+      customKinship: p.customKinship || detail.customKinship || '',
+      side: p.side || '',
+      familyTag: p.familyTag || '',
+      avatar: p.avatar || detail.avatar || ''
+    };
+  });
   const byId = new Map(people.map((p) => [p.id, p]));
   for (const p of tree.treePlaceholders || []) {
     const child = byId.get(p.child);
     const name = p.gender
       ? (child ? child.name + '的' : '') + (p.gender === 'male' ? '父亲' : '母亲') + '（待补）'
       : '未知父母';
-    byId.set(p.id, { ...p, name, initial: '待' });
+    byId.set(p.id, { ...p, name, initial: '待', nodeCount: 0, permission: 'none' });
   }
   const allEdges = (tree.edges || []).filter((e) => byId.has(e.source) && byId.has(e.target));
   const fullNeighbors = new Map([...byId.keys()].map((id) => [id, []]));
@@ -313,7 +353,26 @@ function graph(family, options = {}) {
 
   const connectedIds = [...byId.keys()].filter((id) => fullNeighbors.get(id).length > 0);
   const useFocusFilter = !!(options.focusOnly && focusId && coreIds.size > 0 && connectedIds.length > coreIds.size);
-  const visibleSet = useFocusFilter ? coreIds : new Set(byId.keys());
+  let visibleSet;
+  if (useFocusFilter) {
+    visibleSet = new Set(coreIds);
+    const expanded = Array.isArray(options.expandedIds) ? options.expandedIds : [];
+    for (const eid of expanded) {
+      if (!fullNeighbors.has(eid)) continue;
+      visibleSet.add(eid);
+      for (const n of fullNeighbors.get(eid)) {
+        visibleSet.add(n.id);
+        // If revealing a person's parent/child, also include their direct spouse so couple unions stay intact
+        if (n.step !== 0) {
+          for (const sn of fullNeighbors.get(n.id) || []) {
+            if (sn.step === 0) visibleSet.add(sn.id);
+          }
+        }
+      }
+    }
+  } else {
+    visibleSet = new Set(byId.keys());
+  }
   const hiddenBranchCount = useFocusFilter
     ? connectedIds.filter((id) => !visibleSet.has(id) && !(byId.get(id) && byId.get(id).placeholder)).length
     : 0;
@@ -475,26 +534,53 @@ function graph(family, options = {}) {
       return splits;
     };
 
+    const hasPartnerSides =
+      compPeople.some((p) => p.side === 'left') && compPeople.some((p) => p.side === 'right');
+    const sideRank = (pid) => {
+      const p = byId.get(pid);
+      if (!p || !p.side) return 0;
+      if (p.side === 'left') return -1;
+      if (p.side === 'right') return 1;
+      return 0;
+    };
+    const sideInversionsAtLayer = (L) => {
+      if (!hasPartnerSides) return 0;
+      const seq = [];
+      for (const b of layers[L]) {
+        for (const pid of b.members) seq.push(sideRank(pid));
+      }
+      let inv = 0;
+      for (let i = 0; i < seq.length; i++) {
+        for (let j = i + 1; j < seq.length; j++) {
+          if (seq[i] > seq[j]) inv++;
+        }
+      }
+      return inv;
+    };
+
     const layerCost = (L, mode = 'both') => {
       const slots = getSlots();
       const up = mode === 'up' ? { cross: 0, span: 0 } : measureBetween(L - 1, slots);
       const dn = mode === 'down' ? { cross: 0, span: 0 } : measureBetween(L, slots);
       const splits = mode === 'up' ? 0 : siblingSplitsAtLayer(L);
-      return (up.cross + dn.cross) * 10000 + splits * 200 + (up.span + dn.span);
+      const sidePenalty = sideInversionsAtLayer(L) * 600;
+      return (up.cross + dn.cross) * 10000 + sidePenalty + splits * 200 + (up.span + dn.span);
     };
 
     const totalComponentCost = () => {
       const slots = getSlots();
       let cross = 0,
         span = 0,
-        splits = 0;
+        splits = 0,
+        sideInv = 0;
       for (let L = 0; L < cMaxL; L++) {
         const m = measureBetween(L, slots);
         cross += m.cross;
         span += m.span;
         splits += siblingSplitsAtLayer(L + 1);
       }
-      return { cross, span, splits, score: cross * 10000 + splits * 200 + span };
+      for (let L = 0; L <= cMaxL; L++) sideInv += sideInversionsAtLayer(L);
+      return { cross, span, splits, score: cross * 10000 + sideInv * 600 + splits * 200 + span };
     };
 
     const blockParentAnchors = (b, uSlot) => {
@@ -903,12 +989,36 @@ function graph(family, options = {}) {
     }
   }
   const compactGroups = [...groupsMap.values()].sort((a, b) => a.level - b.level);
+  const focusLevel = focusId && levels.has(focusId) ? levels.get(focusId) : null;
+
+  for (const g of compactGroups) {
+    g.label = '第 ' + (g.level + 1) + ' 代';
+    g.relativeLabel = relativeGenerationLabel(g.level, focusLevel);
+  }
 
   const guides = compactGroups.map((g) => ({
     level: g.level,
     y: PAD_Y + g.level * LEVEL_H,
-    label: '第 ' + (g.level + 1) + ' 代'
+    label: g.label,
+    relativeLabel: g.relativeLabel
   }));
+
+  // Partner bilateral wing geometry (if partner-linked tree with left/center/right sides)
+  const leftNodes = nodes.filter((n) => n.side === 'left');
+  const rightNodes = nodes.filter((n) => n.side === 'right');
+  const centerNodes = nodes.filter((n) => n.side === 'center');
+  let partnerAxis = null;
+  if (leftNodes.length && rightNodes.length) {
+    const axisX = centerNodes.length
+      ? roundHalf(avg(centerNodes.map((n) => n.x)))
+      : roundHalf((Math.max(...leftNodes.map((n) => n.x)) + Math.min(...rightNodes.map((n) => n.x))) / 2);
+    partnerAxis = {
+      hasSplit: true,
+      axisX,
+      leftName: (family.familyA && family.familyA.name) || leftNodes[0].familyTag || '一方家庭',
+      rightName: (family.familyB && family.familyB.name) || rightNodes[0].familyTag || '伴侣家庭'
+    };
+  }
 
   // Position Union nodes
   const positionedUnions = unions.map((u) => {
@@ -917,10 +1027,14 @@ function graph(family, options = {}) {
       u.parents.length >= 2
         ? finalY.get(u.parents[0])
         : finalY.get(u.parents[0]) + NODE_H / 2 + 8;
-    return { ...u, x: ux, y: uy };
+    const isFocusUnion =
+      !!focusId &&
+      (u.parents.includes(focusId) ||
+        (u.children.some((c) => c.id === focusId) && u.parents.some((pid) => coreIds.has(pid))));
+    return { ...u, x: ux, y: uy, isFocusUnion };
   });
 
-  // Step 6: Interval Coloring for Orthogonal Bus Tracks
+  // Step 6: Orthogonal Bus Tracks with Semantic Focus Highlighting (no rainbow collision)
   const lines = [];
   const labels = [];
   const parentRoutes = [];
@@ -929,16 +1043,24 @@ function graph(family, options = {}) {
   const pushSegment = (x1, y1, x2, y2, opts = {}) => {
     const kind = opts.kind || 'birth';
     const track = opts.track || 0;
+    const isFocusLine = !!opts.isFocusLine;
     const isHoriz = Math.abs(x2 - x1) >= Math.abs(y2 - y1);
+    const thickness = isFocusLine ? 2.2 : 1.5;
     const left = Math.min(x1, x2);
     const top = Math.min(y1, y2);
-    const segW = isHoriz ? Math.max(2, Math.abs(x2 - x1)) : 2;
-    const segH = isHoriz ? 2 : Math.max(2, Math.abs(y2 - y1));
+    const segW = isHoriz ? Math.max(thickness, Math.abs(x2 - x1)) : thickness;
+    const segH = isHoriz ? thickness : Math.max(thickness, Math.abs(y2 - y1));
     const dashed = kind === 'adoptive' || kind === 'step';
     const dotted = kind === 'step';
     const color =
       opts.color ||
-      (kind === 'spouse' ? '#262b31' : TRACK_COLORS[track % TRACK_COLORS.length]);
+      (kind === 'spouse'
+        ? isFocusLine
+          ? THEME.tree.lineSpouseFocus
+          : THEME.tree.lineSpouse
+        : isFocusLine
+          ? THEME.tree.lineFocus
+          : THEME.tree.lineDefault);
     lines.push({
       id: lines.length,
       x1,
@@ -948,12 +1070,14 @@ function graph(family, options = {}) {
       kind,
       track,
       color,
+      isFocusLine,
+      thickness,
       orientation: isHoriz ? 'h' : 'v',
       styleType: dotted ? 'dotted' : dashed ? 'dashed' : 'solid',
       dashed,
       dotted,
-      left: isHoriz ? left : left - 1,
-      top: isHoriz ? top - 1 : top,
+      left: isHoriz ? left : left - thickness / 2,
+      top: isHoriz ? top - thickness / 2 : top,
       width: segW,
       height: segH
     });
@@ -969,15 +1093,23 @@ function graph(family, options = {}) {
     const rightX = Math.max(a.x, b.x) - NODE_W / 2;
     const isConflict = gen.conflictEdgeIds.has(u.edgeId);
     const isEx = !!(u.marriageLabel && u.marriageLabel.includes('前'));
+    const isFocusSpouse = !!focusId && (aId === focusId || bId === focusId);
+    const spouseColor = isConflict
+      ? THEME.danger
+      : isFocusSpouse
+        ? THEME.tree.lineSpouseFocus
+        : THEME.tree.lineSpouse;
     if (rightX > leftX) {
       pushSegment(leftX, a.y, rightX, a.y, {
         kind: isEx ? 'adoptive' : 'spouse',
-        color: isConflict ? '#a33c37' : '#262b31'
+        color: spouseColor,
+        isFocusLine: isFocusSpouse
       });
     } else {
       pushSegment(a.x, a.y, b.x, b.y, {
         kind: isEx ? 'adoptive' : 'spouse',
-        color: isConflict ? '#a33c37' : '#262b31'
+        color: spouseColor,
+        isFocusLine: isFocusSpouse
       });
     }
     labels.push({
@@ -985,7 +1117,8 @@ function graph(family, options = {}) {
       text: u.marriageLabel || '夫妻',
       x: u.x,
       y: u.y - 16,
-      kind: 'spouse'
+      kind: 'spouse',
+      isException: isEx
     });
   }
 
@@ -1028,8 +1161,8 @@ function graph(family, options = {}) {
     const numTracks = Math.max(1, trackEnds.length);
     if (numTracks > maxTrackCount) maxTrackCount = numTracks;
 
-    const corridorTop = PAD_Y + L * LEVEL_H + NODE_H / 2 + 18;
-    const corridorBot = PAD_Y + (L + 1) * LEVEL_H - NODE_H / 2 - 34;
+    const corridorTop = PAD_Y + L * LEVEL_H + NODE_H / 2 + 16;
+    const corridorBot = PAD_Y + (L + 1) * LEVEL_H - NODE_H / 2 - 22;
     const corridorH = Math.max(0, corridorBot - corridorTop);
 
     for (const item of busItems) {
@@ -1038,7 +1171,8 @@ function graph(family, options = {}) {
           ? (corridorTop + corridorBot) / 2
           : corridorTop + (item.track / (numTracks - 1)) * corridorH
       );
-      const color = TRACK_COLORS[item.track % TRACK_COLORS.length];
+      const isUnionFocus = item.u.isFocusUnion;
+      const baseColor = isUnionFocus ? THEME.tree.lineFocus : THEME.tree.lineDefault;
 
       // Draw one clean stem down from union node to busY (using dominant kind of union's children)
       const dominantKind = item.u.children.every((c) => c.kind === 'adoptive')
@@ -1051,26 +1185,49 @@ function graph(family, options = {}) {
         pushSegment(item.u.x, stemStartY, item.u.x, busY, {
           kind: dominantKind,
           track: item.track,
-          color
+          color: baseColor,
+          isFocusLine: isUnionFocus
         });
       }
 
-      // Draw one shared horizontal bus bar per kind/union span and vertical drop stems to each child
+      // Draw one shared horizontal bus bar per union span
       if (item.span >= 2) {
         pushSegment(item.minX, busY, item.maxX, busY, {
           kind: dominantKind,
           track: item.track,
-          color
+          color: THEME.tree.lineDefault,
+          isFocusLine: false
         });
+        // Highlight only the focus branch sub-segment along the bus bar
+        if (isUnionFocus) {
+          const focusChildXs = item.u.children
+            .filter((ch) => ch.id === focusId || item.u.parents.includes(focusId))
+            .map((ch) => finalX.get(ch.id));
+          if (focusChildXs.length) {
+            const fMin = Math.min(item.u.x, ...focusChildXs);
+            const fMax = Math.max(item.u.x, ...focusChildXs);
+            if (fMax - fMin >= 1) {
+              pushSegment(fMin, busY, fMax, busY, {
+                kind: dominantKind,
+                track: item.track,
+                color: THEME.tree.lineFocus,
+                isFocusLine: true
+              });
+            }
+          }
+        }
       }
 
       for (const ch of item.u.children) {
         const cx = finalX.get(ch.id);
         const cy = finalY.get(ch.id) - NODE_H / 2;
+        const isChildFocus = !!focusId && (ch.id === focusId || item.u.parents.includes(focusId));
+        const childColor = isChildFocus ? THEME.tree.lineFocus : THEME.tree.lineDefault;
         pushSegment(cx, busY, cx, cy, {
           kind: ch.kind,
           track: item.track,
-          color
+          color: childColor,
+          isFocusLine: isChildFocus
         });
         parentRoutes.push({
           id: item.u.id + '->' + ch.id,
@@ -1084,14 +1241,15 @@ function graph(family, options = {}) {
           cx,
           cy,
           track: item.track,
-          color,
+          color: childColor,
+          isFocusLine: isChildFocus,
           level: L
         });
       }
     }
   }
 
-  // Child edge relation labels placed neatly above each child card (strictly below bus corridor).
+  // Child edge relation labels (full metadata kept in labels[], visual canvas only renders exceptionLabels[])
   for (const child of nodes) {
     const parentLinks = neighbors.get(child.id).filter((n) => n.step === -1);
     if (!parentLinks.length) continue;
@@ -1114,10 +1272,12 @@ function graph(family, options = {}) {
       id: 'child-' + child.id,
       text: relation,
       x: child.x,
-      y: child.y - NODE_H / 2 - 14,
-      kind: allAdoptive ? 'adoptive' : allStep ? 'step' : 'birth'
+      y: child.y - NODE_H / 2 - 12,
+      kind: allAdoptive ? 'adoptive' : allStep ? 'step' : 'birth',
+      isException: allAdoptive || allStep || hasNonBirth
     });
   }
+  const exceptionLabels = labels.filter((l) => l.isException);
 
   // Dynamic Blood / Affinal Classification & Rich Chinese Kinship Engine
   function birthWalk(startId, direction) {
@@ -1343,16 +1503,35 @@ function graph(family, options = {}) {
   const unlinked = people.filter((p) => !fullNeighbors.get(p.id).length);
   const kinCounts = { direct: 0, collateral: 0, spouse: 0, inlaw: 0, other: 0 };
   for (const p of nodes) {
+    p.isFocus = p.id === focusId;
     p.kin = kinship(p.id);
+    p.displayKin = p.isFocus
+      ? p.isSelf
+        ? '本人'
+        : '当前视角'
+      : p.customKinship || p.kin || (p.placeholder ? '待补' : '家人');
     const cat = kinshipCategory(p.id);
     p.kinCategory = cat.code;
     p.kinCategoryLabel = cat.label;
-    p.isFocus = p.id === focusId;
     p.isCore = coreIds.has(p.id);
     p.isConflict = gen.conflictNodeIds.has(p.id);
+    p.hiddenNeighborCount = useFocusFilter
+      ? (fullNeighbors.get(p.id) || []).filter((n) => {
+          if (visibleSet.has(n.id)) return false;
+          const nb = byId.get(n.id);
+          return nb && !nb.placeholder;
+        }).length
+      : 0;
+    p.metaSub = p.nodeCount > 0 ? p.displayKin + ' · ' + p.nodeCount + '篇' : p.displayKin;
     if (!p.isFocus && !p.placeholder && Object.prototype.hasOwnProperty.call(kinCounts, cat.code)) {
       kinCounts[cat.code]++;
     }
+  }
+  for (const p of unlinked) {
+    p.kin = '';
+    p.displayKin = p.isSelf ? '本人' : '待关联';
+    p.kinCategory = p.isSelf ? 'self' : 'other';
+    p.kinCategoryLabel = p.isSelf ? '本人' : '待关联';
   }
 
   const crossings = countExactCrossings(parentRoutes);
@@ -1361,6 +1540,7 @@ function graph(family, options = {}) {
     x: u.x,
     y: u.y,
     isMarried: u.isMarried,
+    isFocusUnion: !!u.isFocusUnion,
     hasChildren: u.children.length > 0
   }));
 
@@ -1377,6 +1557,9 @@ function graph(family, options = {}) {
     lines,
     parentRoutes,
     labels,
+    exceptionLabels,
+    partnerAxis,
+    focusLevel,
     kinship,
     kinshipCategory,
     kinCounts,
@@ -1396,4 +1579,4 @@ function graph(family, options = {}) {
   };
 }
 
-module.exports = { graph, computeGenerations, KIN_CATEGORIES, TRACK_COLORS, NODE_W, NODE_H };
+module.exports = { graph, computeGenerations, KIN_CATEGORIES, TRACK_COLORS, NODE_W, NODE_H, relativeGenerationLabel };

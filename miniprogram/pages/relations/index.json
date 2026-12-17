@@ -1,1 +1,4 @@
-{"navigationBarTitleText":"家人"}
+{
+  "navigationBarTitleText": "家族",
+  "disableScroll": true
+}

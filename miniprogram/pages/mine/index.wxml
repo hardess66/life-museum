@@ -25,7 +25,7 @@
       </button>
       <button class="menu-row" bindtap="family" hover-class="pressed">
         <view class="menu-icon-wrap"><image class="menu-icon" src="/assets/ui/family-ink.png" mode="aspectFit" aria-hidden="true" /></view>
-        <text class="grow">家人与成员</text>
+        <text class="grow">家族与族谱</text>
         <image class="ui-icon small-icon row-arrow" src="/assets/ui/chevron-muted.png" mode="aspectFit" aria-hidden="true" />
       </button>
     </view>

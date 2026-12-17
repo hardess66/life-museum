@@ -67,7 +67,7 @@
           <text class="stage-pill">{{items[compareRight].stage}} · {{items[compareRight].yearLabel}}</text>
         </view>
       </view>
-      <slider min="5" max="95" value="{{splitPercent}}" activeColor="#252b32" bindchanging="onSplitChange" bindchange="onSplitChange"/>
+      <slider min="5" max="95" value="{{splitPercent}}" activeColor="#2D5A7B" bindchanging="onSplitChange" bindchange="onSplitChange"/>
       <view class="card">
         <text class="label">左侧对比照片</text>
         <picker range="{{items}}" range-key="yearLabel" value="{{compareLeft}}" data-side="compareLeft" bindchange="pickCompare"><view class="picker-box">{{items[compareLeft].stage}} · {{items[compareLeft].yearLabel}} · {{items[compareLeft].title}}</view></picker>

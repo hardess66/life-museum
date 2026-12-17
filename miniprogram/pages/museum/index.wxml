@@ -7,15 +7,24 @@
   </view>
   <scroll-view wx:if="{{familyTabs.length}}" scroll-x class="family-filter" enable-flex>
     <view class="family-filter-row">
-      <button class="filter-chip {{!filterPersonId ? 'active' : ''}}" data-id="" bindtap="filterPerson">全部</button>
-      <button wx:for="{{familyTabs}}" wx:key="id" class="filter-chip {{filterPersonId === item.id ? 'active' : ''}}" data-id="{{item.id}}" bindtap="filterPerson">{{item.name}}</button>
+      <button class="avatar-filter-item {{!filterPersonId ? 'active' : ''}}" data-id="" bindtap="filterPerson">
+        <view class="avatar-ring"><view class="avatar-circle all-circle">全</view></view>
+        <text class="avatar-filter-name">全部</text>
+      </button>
+      <button wx:for="{{familyTabs}}" wx:key="id" class="avatar-filter-item {{filterPersonId === item.id ? 'active' : ''}}" data-id="{{item.id}}" bindtap="filterPerson">
+        <view class="avatar-ring">
+          <image wx:if="{{item.avatar}}" class="avatar-circle" src="{{item.avatar}}" mode="aspectFill" />
+          <view wx:else class="avatar-circle {{item.deceased ? 'memorial' : ''}}">{{item.initial}}</view>
+        </view>
+        <text class="avatar-filter-name">{{item.name}}</text>
+      </button>
     </view>
   </scroll-view>
 
   <view wx:if="{{memorialPerson}}" class="memorial-banner">
     <view class="row between">
       <view class="subheading memorial-title">追思纪念 · {{memorialPerson.name}}</view>
-      <text wx:if="{{memorialPerson.span}}" class="pill">{{memorialPerson.span}}</text>
+      <text wx:if="{{memorialPerson.span}}" class="pill memorial-span">{{memorialPerson.span}}</text>
     </view>
     <view wx:if="{{memorialPerson.occupation || memorialPerson.birthPlace}}" class="muted small">
       {{memorialPerson.birthPlace}}{{memorialPerson.birthPlace && memorialPerson.occupation ? ' · ' : ''}}{{memorialPerson.occupation}}
@@ -24,24 +33,17 @@
       <text wx:for="{{memorialPerson.identityTags}}" wx:key="*this" class="person-pill">{{item}}</text>
     </view>
     <view wx:if="{{memorialPerson.bio}}" class="memorial-bio pre">{{memorialPerson.bio}}</view>
-    <view class="memorial-links">
-      <button class="secondary memorial-link-btn" data-mode="moments" bindtap="switchMode">温暖瞬间</button>
-      <button class="secondary memorial-link-btn" data-page="memorials" bindtap="openSubFeature">纪念文集</button>
-    </view>
   </view>
 
-  <view class="mode-bar">
-    <button class="mode-chip {{mode === 'timeline' ? 'active' : ''}}" data-mode="timeline" bindtap="switchMode">时间轴</button>
-    <button class="mode-chip {{mode === 'moments' ? 'active' : ''}}" data-mode="moments" bindtap="switchMode">温暖瞬间</button>
-  </view>
-
+  <!-- Unified single-row exhibition strip (replaces double-layer mode + feature bars) -->
   <scroll-view scroll-x class="feature-strip" enable-flex>
     <view class="feature-strip-row">
-      <button class="strip-btn" data-page="memorials" bindtap="openSubFeature"><image class="strip-icon" src="/assets/ui/file-ink.png" mode="aspectFit" aria-hidden="true" /><text>纪念文集</text></button>
-      <button class="strip-btn" data-page="voice-box" bindtap="openSubFeature"><image class="strip-icon" src="/assets/ui/mic-ink.png" mode="aspectFit" aria-hidden="true" /><text>留声匣</text></button>
+      <button class="strip-btn {{mode === 'timeline' ? 'active' : ''}}" data-mode="timeline" bindtap="switchMode"><image class="strip-icon" src="/assets/ui/museum-{{mode === 'timeline' ? 'white' : 'ink'}}.png" mode="aspectFit" aria-hidden="true" /><text>时间轴</text></button>
+      <button class="strip-btn {{mode === 'moments' ? 'active' : ''}}" data-mode="moments" bindtap="switchMode"><image class="strip-icon" src="/assets/ui/favorite-{{mode === 'moments' ? 'white' : 'ink'}}.png" mode="aspectFit" aria-hidden="true" /><text>温暖瞬间</text></button>
       <button class="strip-btn" data-page="photo-axis" bindtap="openSubFeature"><image class="strip-icon" src="/assets/ui/history-ink.png" mode="aspectFit" aria-hidden="true" /><text>岁月轴</text></button>
       <button class="strip-btn" data-page="migration-map" bindtap="openSubFeature"><image class="strip-icon" src="/assets/ui/map-ink.png" mode="aspectFit" aria-hidden="true" /><text>迁徙图</text></button>
-      <button class="strip-btn" data-page="family-hall" bindtap="openSubFeature"><image class="strip-icon" src="/assets/ui/family-ink.png" mode="aspectFit" aria-hidden="true" /><text>家庭馆</text></button>
+      <button class="strip-btn" data-page="voice-box" bindtap="openSubFeature"><image class="strip-icon" src="/assets/ui/mic-ink.png" mode="aspectFit" aria-hidden="true" /><text>留声匣</text></button>
+      <button class="strip-btn" data-page="memorials" bindtap="openSubFeature"><image class="strip-icon" src="/assets/ui/file-ink.png" mode="aspectFit" aria-hidden="true" /><text>纪念文集</text></button>
     </view>
   </scroll-view>
 
@@ -167,10 +169,10 @@
   <view wx:if="{{showQuickMenu}}" class="quick-mask" bindtap="closeQuickMenu" catchtouchmove="blockTouch">
     <view class="quick-sheet" catchtap="blockTouch">
       <view class="subheading">快捷记录</view>
-      <button class="secondary quick-item" data-action="moment" bindtap="quickAction">记温暖瞬间</button>
-      <button class="secondary quick-item" data-action="memorial" bindtap="quickAction">写纪念文章</button>
       <button class="secondary quick-item" data-action="milestone" bindtap="quickAction">补人生节点</button>
-      <button class="secondary quick-item" data-action="relation" bindtap="quickAction">加家人关系</button>
+      <button class="secondary quick-item" data-action="moment" bindtap="quickAction">记温暖瞬间</button>
+      <button class="secondary quick-item" data-action="voice" bindtap="quickAction">存一段原声（留声匣）</button>
+      <button class="secondary quick-item" data-action="memorial" bindtap="quickAction">写纪念文章</button>
       <button class="quick-cancel" bindtap="closeQuickMenu">取消</button>
     </view>
   </view>

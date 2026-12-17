@@ -22,6 +22,20 @@ function createPartnerLinks({ store, governance, id, validId, audit }) {
         const otherFamily = await store.get('families', otherId);
         const personA = l.personAId ? await store.get('people', l.personAId) : null;
         const personB = l.personBId ? await store.get('people', l.personBId) : null;
+        let peopleA = [];
+        let peopleB = [];
+        if (l.status === 'active') {
+          const [headsA, headsB] = await Promise.all([
+            store.all('people', { familyId: l.familyA }),
+            store.all('people', { familyId: l.familyB })
+          ]);
+          peopleA = headsA
+            .filter(h => !h.mergedPersonId && h.id !== l.personAId)
+            .map(h => ({ id: h.id, name: (h.person && h.person.name) || '' }));
+          peopleB = headsB
+            .filter(h => !h.mergedPersonId && h.id !== l.personBId)
+            .map(h => ({ id: h.id, name: (h.person && h.person.name) || '' }));
+        }
         return {
           id: l.id,
           status: l.status,
@@ -35,6 +49,8 @@ function createPartnerLinks({ store, governance, id, validId, audit }) {
           personBId: l.personBId || '',
           personBName: (personB && personB.person && personB.person.name) || l.partnerPersonHint || '',
           sharedChildPairs: l.sharedChildPairs || [],
+          peopleA,
+          peopleB,
           canRespond: l.status === 'pending' && l.familyB === family.id && isAdmin,
           canManage: isAdmin,
           createdAt: l.createdAt

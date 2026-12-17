@@ -2,7 +2,13 @@
 <view class="page guided-page {{keyboardOpen ? 'keyboard-open' : ''}}" style="{{readingStyle}}bottom:{{keyboardInset}}px;">
   <view class="conversation-header" style="padding-top:{{navTop}}px;">
     <button class="header-button" bindtap="openSidebar" aria-label="打开侧边栏" disabled="{{voiceBusy || photoBusy}}"><image class="ui-icon" src="/assets/ui/menu-ink.png" mode="aspectFit" aria-hidden="true" /></button>
-    <view class="header-context"><view class="conversation-title">{{targetTitle ? '补充回忆' : '人生博物馆'}}</view><view wx:if="{{answerCount || photoCount}}" class="conversation-context">{{person.name}}</view></view>
+    <button class="header-context-btn {{!isSelfPerson && person.name ? 'is-proxy' : ''}}" bindtap="openPersonSwitcher" disabled="{{voiceBusy || photoBusy || asking || extracting}}" hover-class="pressed">
+      <view class="header-title-row">
+        <text class="conversation-title">{{targetTitle ? '补充回忆' : (!isSelfPerson && person.name ? '为 ' + person.name + ' 记录' : '人生博物馆')}}</text>
+        <image wx:if="{{switchablePeople.length > 1}}" class="header-caret" src="/assets/ui/chevron-{{!isSelfPerson ? 'blue' : 'muted'}}.png" mode="aspectFit" aria-hidden="true" />
+      </view>
+      <view wx:if="{{targetTitle && person.name}}" class="conversation-context">{{person.name}}</view>
+    </button>
     <button class="header-button bell-button" bindtap="notifications" aria-label="系统通知" disabled="{{voiceBusy || photoBusy}}"><image class="ui-icon" src="/assets/ui/bell-ink.png" mode="aspectFit" aria-hidden="true" /><view wx:if="{{unreadCount}}" class="notification-dot"></view></button>
   </view>
   <view wx:if="{{syncError}}" class="error">{{syncError}}<button bindtap="retrySync">重试</button></view>
@@ -162,11 +168,10 @@
     <view class="sidebar-heading"><text>人生博物馆</text><button bindtap="closeSidebar" aria-label="关闭侧边栏"><image class="ui-icon" src="/assets/ui/close-ink.png" mode="aspectFit" aria-hidden="true" /></button></view>
     <scroll-view class="sidebar-body" scroll-y>
       <view class="sidebar-nav">
-        <button class="new-conversation" wx:if="{{canChat}}" bindtap="newConversation" disabled="{{asking || extracting || photoBusy}}"><image class="nav-icon" src="/assets/ui/add-ink.png" mode="aspectFit" aria-hidden="true" />新对话</button>
+        <button class="new-conversation" wx:if="{{canChat}}" bindtap="newConversation" disabled="{{asking || extracting || photoBusy}}"><image class="nav-icon" src="/assets/ui/add-blue.png" mode="aspectFit" aria-hidden="true" />新对话</button>
         <button data-page="museum" bindtap="sidebarPage"><image class="nav-icon" src="/assets/ui/museum-ink.png" mode="aspectFit" aria-hidden="true" />博物馆</button>
-        <button data-page="relations" bindtap="sidebarPage"><image class="nav-icon" src="/assets/ui/relations-ink.png" mode="aspectFit" aria-hidden="true" />关系网</button>
+        <button data-page="relations" bindtap="sidebarPage"><image class="nav-icon" src="/assets/ui/family-ink.png" mode="aspectFit" aria-hidden="true" />家族</button>
         <button data-page="records" bindtap="sidebarPage"><image class="nav-icon" src="/assets/ui/records-ink.png" mode="aspectFit" aria-hidden="true" />我的记录</button>
-        <button data-page="family" bindtap="sidebarPage"><image class="nav-icon" src="/assets/ui/family-ink.png" mode="aspectFit" aria-hidden="true" />家人与成员</button>
         <button data-page="mine" bindtap="sidebarPage"><image class="nav-icon" src="/assets/ui/user-ink.png" mode="aspectFit" aria-hidden="true" />我的</button>
       </view>
       <view class="history-head">
@@ -194,5 +199,24 @@
       </block>
     </scroll-view>
     <button class="sidebar-account" data-page="family" bindtap="sidebarPage"><view class="sidebar-avatar">{{person.name[0]}}</view><text>{{person.name}}</text><image class="account-chevron" src="/assets/ui/chevron-ink.png" mode="aspectFit" aria-hidden="true" /></button>
+  </view>
+</view>
+
+<view class="chat-menu-mask {{switcherOpen ? 'is-open' : ''}}" style="{{readingStyle}}" bindtap="closePersonSwitcher" catchtouchmove="blockMenu" aria-hidden="{{!switcherOpen}}">
+  <view class="chat-menu switcher-sheet" catchtap="blockMenu">
+    <view class="switcher-head">
+      <text class="subheading">选择当前记录对象</text>
+      <button class="switcher-close" bindtap="closePersonSwitcher"><image class="ui-icon small-icon" src="/assets/ui/close-muted.png" mode="aspectFit" aria-hidden="true" /></button>
+    </view>
+    <scroll-view class="switcher-list" scroll-y>
+      <button wx:for="{{switchablePeople}}" wx:key="id" class="switcher-row {{item.active ? 'is-active' : ''}}" data-id="{{item.id}}" bindtap="pickActivePerson" disabled="{{switchingPerson}}">
+        <view class="switcher-avatar {{item.deceased ? 'memorial' : ''}}">{{item.initial}}</view>
+        <view class="switcher-info">
+          <view class="switcher-name">{{item.name}}<text wx:if="{{item.isSelf}}" class="switcher-tag">本人</text><text wx:elif="{{item.deceased}}" class="switcher-tag memorial-tag">追思</text></view>
+          <view class="switcher-sub">{{item.roleLabel}}</view>
+        </view>
+        <image wx:if="{{item.active}}" class="switcher-check" src="/assets/ui/success-blue.png" mode="aspectFit" aria-hidden="true" />
+      </button>
+    </scroll-view>
   </view>
 </view>

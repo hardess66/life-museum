@@ -59,6 +59,20 @@ Page(
         const users = m.users.filter((u) => u.id !== session.user.id),
           options = [{ id: '', name: '新建人物' }, ...f.people.filter((p) => !p.claimed && !p.deceased)];
         const fmt = (ts) => new Date(ts + 8 * 3600000).toISOString().slice(0, 16).replace('T', ' ');
+        const partnerLinks = (pl.links || []).map((l) => {
+          const mapA = new Map((l.peopleA || []).map((p) => [p.id, p.name]));
+          const mapB = new Map((l.peopleB || []).map((p) => [p.id, p.name]));
+          return {
+            ...l,
+            pickA: 0,
+            pickB: 0,
+            sharedChildViews: (l.sharedChildPairs || []).map((pair) => ({
+              ...pair,
+              nameA: mapA.get(pair.childAId) || '甲方子女',
+              nameB: mapB.get(pair.childBId) || '乙方子女'
+            }))
+          };
+        });
         this.setData({
           family: f,
           management: m,
@@ -73,7 +87,7 @@ Page(
           merge: null,
           mergePreview: null,
           matches: [],
-          partnerLinks: pl.links || [],
+          partnerLinks,
           auditLogs: (auditRes.logs || []).map((row) => ({ ...row, when: fmt(row.createdAt) })),
           invite: !!this.invite,
           error: ''
@@ -276,6 +290,36 @@ Page(
       const linkId = e.currentTarget.dataset.id;
       openPage(this, {
         url: '/pages/relations/index?familyId=' + this.familyId + '&partnerLinkId=' + encodeURIComponent(linkId)
+      });
+    },
+    pickSharedChild(e) {
+      const { linkIndex, field } = e.currentTarget.dataset;
+      this.setData({ ['partnerLinks[' + linkIndex + '].' + field]: Number(e.detail.value) });
+    },
+    addSharedChild(e) {
+      return this.run(async () => {
+        const link = this.data.partnerLinks[e.currentTarget.dataset.linkIndex];
+        if (!link) return;
+        const childA = (link.peopleA || [])[link.pickA || 0];
+        const childB = (link.peopleB || [])[link.pickB || 0];
+        if (!childA || !childB) throw Error('请先选择双方家庭对应的共同子女');
+        const nextPairs = (link.sharedChildPairs || []).filter(
+          (p) => p.childAId !== childA.id && p.childBId !== childB.id
+        );
+        nextPairs.push({ childAId: childA.id, childBId: childB.id });
+        await this.action('updatePartnerSharedChildren', { linkId: link.id, sharedChildPairs: nextPairs });
+        await this.load();
+        wx.showToast({ title: '已保存共同子女配对', icon: 'success' });
+      });
+    },
+    removeSharedChild(e) {
+      return this.run(async () => {
+        const { linkId, pairIndex } = e.currentTarget.dataset;
+        const link = (this.data.partnerLinks || []).find((l) => l.id === linkId);
+        if (!link) return;
+        const nextPairs = (link.sharedChildPairs || []).filter((_, i) => i !== Number(pairIndex));
+        await this.action('updatePartnerSharedChildren', { linkId: link.id, sharedChildPairs: nextPairs });
+        await this.load();
       });
     },
     unlinkPartner(e) {

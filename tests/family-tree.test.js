@@ -357,3 +357,28 @@ test('方案A：实体对齐邻域传播 + 1对1匹配 + 带权BFS辈分偏移�
   assert.equal(gConflict.conflicts.length, 1);
   assert.equal(gConflict.nodes.length, 5);
 });
+
+test('v1.7：伴侣双翼分列、家庭习惯称呼与聚焦脉络高亮', () => {
+  const people = [
+    { id: 'h_dad', name: '林建国', gender: 'male', side: 'left', familyTag: '林家' },
+    { id: 'husb', name: '林宇', gender: 'male', isSelf: true, side: 'center', familyTag: '林家' },
+    { id: 'wife', name: '苏晴', gender: 'female', side: 'center', familyTag: '苏家' },
+    { id: 'w_dad', name: '苏大海', gender: 'male', side: 'right', familyTag: '苏家', customKinship: '岳父大人' },
+    { id: 'kid', name: '林小宝', gender: 'male', side: 'center', familyTag: '共同子女' }
+  ];
+  const edges = [
+    { id: 'e1', type: 'parent', source: 'h_dad', target: 'husb', kind: 'birth' },
+    { id: 'e2', type: 'spouse', source: 'husb', target: 'wife' },
+    { id: 'e3', type: 'parent', source: 'w_dad', target: 'wife', kind: 'birth' },
+    { id: 'e4', type: 'parent', source: 'husb', target: 'kid', kind: 'birth' },
+    { id: 'e5', type: 'parent', source: 'wife', target: 'kid', kind: 'birth' }
+  ];
+  const g = graph({ people, edges, familyA: { name: '林家' }, familyB: { name: '苏家' } });
+  assert.equal(g.crossings, 0);
+  assert.ok(g.partnerAxis && g.partnerAxis.hasSplit);
+  assert.ok(g.byId.get('h_dad').x < g.byId.get('w_dad').x);
+  assert.equal(g.byId.get('w_dad').displayKin, '岳父大人');
+  assert.equal(g.byId.get('w_dad').kin, '岳父');
+  assert.ok(g.lines.some((l) => l.isFocusLine));
+  assert.ok(g.lines.some((l) => !l.isFocusLine));
+});

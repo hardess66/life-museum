@@ -11,10 +11,11 @@
     <block wx:if="{{showMoreFields}}">
       <text class="label">性别</text><picker range="{{genders}}" value="{{genderIndex}}" data-field="genderIndex" bindchange="choose"><view class="relation-picker">{{genders[genderIndex]}}</view></picker>
       <text class="label">出生日期</text><input value="{{birthDate}}" maxlength="10" data-field="birthDate" bindinput="input" placeholder="例如 1958 或 1958-08-16"/>
-      <view class="row between section"><text>已故</text><switch checked="{{deceased}}" data-field="deceased" bindchange="input" aria-label="已故"/></view>
+      <view class="row between section"><text>已故</text><switch color="#2D5A7B" checked="{{deceased}}" data-field="deceased" bindchange="input" aria-label="已故"/></view>
       <block wx:if="{{deceased}}">
         <text class="label">逝世日期</text><input value="{{deathDate}}" maxlength="10" data-field="deathDate" bindinput="input" placeholder="例如 2022 或 2022-05-10"/>
       </block>
+      <text class="label">家庭习惯称呼（选填）</text><input value="{{customKinship}}" maxlength="16" data-field="customKinship" bindinput="input" placeholder="如：姥爷、阿婆、二叔（留空按族谱自动称谓）"/>
       <text class="label">出生地</text><input value="{{birthPlace}}" maxlength="100" data-field="birthPlace" bindinput="input" placeholder="例如 江苏苏州"/>
       <text class="label">职业</text><input value="{{occupation}}" maxlength="60" data-field="occupation" bindinput="input" placeholder="例如 中学语文教师"/>
       <text class="label">身份标签（可多选）</text>

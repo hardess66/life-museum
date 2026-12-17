@@ -1,12 +1,18 @@
 <view class="page family-page" style="{{readingStyle}}">
   <view class="row between family-header">
-    <view class="heading">家人</view>
+    <view class="heading">{{family ? family.name : '家族'}}</view>
     <text wx:if="{{families.length}}" class="link" bindtap="toggleCreate">{{showCreate ? '收起' : '创建家庭'}}</text>
   </view>
 
   <view wx:if="{{loading}}" class="muted small section">正在读取家人…</view>
   <view wx:if="{{error}}" class="error">{{error}}<button class="section" bindtap="reload" loading="{{loading}}">重新连接</button></view>
-  <scroll-view wx:if="{{families.length > 1}}" scroll-x class="family-tabs section"><view class="row"><button wx:for="{{families}}" wx:key="id" class="family-tab {{family.id === item.id ? 'active' : ''}}" data-id="{{item.id}}" bindtap="family">{{item.name}}</button></view></scroll-view>
+
+  <scroll-view wx:if="{{families.length > 1}}" scroll-x class="family-tabs" enable-flex>
+    <view class="family-tabs-row">
+      <button wx:for="{{families}}" wx:key="id" class="family-tab {{family.id === item.id ? 'active' : ''}}" data-id="{{item.id}}" bindtap="family">{{item.name}}</button>
+    </view>
+  </scroll-view>
+
   <view wx:if="{{families.length && showCreate}}" class="card section">
     <view class="subheading">建立另一本家族记忆册</view>
     <input value="{{name}}" maxlength="40" bindinput="name" placeholder="例如：我们这一家" placeholder-style="color:#8a9097" adjust-position="{{true}}" cursor-spacing="32" />
@@ -14,56 +20,103 @@
   </view>
 
   <block wx:if="{{family}}">
-    <view class="row between family-subhead">
-      <view class="subheading">{{family.name}}</view>
-      <text class="muted">{{family.people.length}} 位家人</text>
+    <!-- Quick access bar to Tree & Hall -->
+    <view class="family-space-bar">
+      <button class="space-card" data-page="relations" bindtap="openFamilyPage" hover-class="pressed">
+        <image class="space-icon" src="/assets/ui/relations-blue.png" mode="aspectFit" aria-hidden="true" />
+        <view class="space-text">
+          <view class="space-title">家族族谱</view>
+          <view class="space-sub">{{family.people.length}} 位家人</view>
+        </view>
+      </button>
+      <button class="space-card" data-page="family-hall" bindtap="openFamilyPage" hover-class="pressed">
+        <image class="space-icon" src="/assets/ui/museum-blue.png" mode="aspectFit" aria-hidden="true" />
+        <view class="space-text">
+          <view class="space-title">家庭馆</view>
+          <view class="space-sub">家风与相册</view>
+        </view>
+      </button>
     </view>
 
-    <view wx:if="{{family.people.length}}" class="people-grid">
-      <button wx:for="{{family.people}}" wx:key="id" class="person-card" data-id="{{item.id}}" bindtap="choose" loading="{{switching === item.id}}" disabled="{{!!switching || item.permission === 'none'}}">
-        <view class="initial">{{item.initial}}</view>
-        <view class="item-title">{{item.name}}</view>
-        <view class="muted small">{{item.permission === 'none' ? '可在关系网查看' : item.birthYear ? item.birthYear + ' 年出生' : '出生年份待补充'}}</view>
-        <view class="person-count">{{item.permission === 'none' ? '记忆未授权' : item.permission === 'view' ? '可查看记忆' : item.permission === 'contribute' ? '可贡献记忆' : '可管理记忆'}}</view>
+    <view class="row between family-subhead">
+      <view class="subheading">家族成员</view>
+      <text wx:if="{{family.role === 'owner'}}" class="link" bindtap="add">+ 添加家人</text>
+    </view>
+
+    <view wx:if="{{peopleList.length}}" class="member-list">
+      <button
+        wx:for="{{peopleList}}"
+        wx:key="id"
+        class="member-card {{item.deceased ? 'is-memorial' : ''}} {{item.isActive ? 'is-active' : ''}}"
+        data-id="{{item.id}}"
+        bindtap="tapMember"
+        hover-class="pressed"
+      >
+        <image wx:if="{{item.avatar}}" class="member-avatar" src="{{item.avatar}}" mode="aspectFill" />
+        <view wx:else class="member-avatar member-initial">{{item.initial}}</view>
+        <view class="member-body">
+          <view class="member-name-row">
+            <text class="member-name">{{item.name}}</text>
+            <text wx:if="{{item.kin}}" class="kin-pill cat-pill-{{item.kinCategory}}">{{item.kin}}</text>
+            <text wx:if="{{item.isActive}}" class="active-pill">当前</text>
+            <text wx:if="{{item.deceased}}" class="memorial-pill">追思</text>
+            <text wx:elif="{{!item.claimed}}" class="status-pill">代建</text>
+          </view>
+          <view class="member-meta">{{item.metaText}}</view>
+        </view>
+        <image wx:if="{{item.permission === 'none'}}" class="member-arrow" src="/assets/ui/lock-muted.png" mode="aspectFit" aria-hidden="true" />
+        <image wx:else class="member-arrow" src="/assets/ui/chevron-muted.png" mode="aspectFit" aria-hidden="true" />
       </button>
     </view>
     <view wx:else class="card empty section"><view class="subheading">第一位故事的主人</view></view>
 
-    <button wx:if="{{family.role === 'owner'}}" class="primary add-person-btn" bindtap="add">添加家族成员</button>
-
-    <view class="subheading tools-heading">家庭协作与工具</view>
-    <view class="family-tools">
-      <button class="tool-entry" data-page="family-hall" bindtap="openFamilyPage">
-        <image class="tool-entry-icon" src="/assets/ui/museum-ink.png" mode="aspectFit" aria-hidden="true" />
-        <text>家庭馆</text>
-      </button>
-      <button class="tool-entry" data-page="relations" bindtap="openFamilyPage">
-        <image class="tool-entry-icon" src="/assets/ui/relations-ink.png" mode="aspectFit" aria-hidden="true" />
-        <text>关系网与族谱</text>
-      </button>
-      <button class="tool-entry" bindtap="collaboration">
+    <view class="subheading tools-heading">协作与治理</view>
+    <view class="menu-card">
+      <button class="menu-row" bindtap="collaboration" hover-class="pressed">
         <image class="tool-entry-icon" src="/assets/ui/family-ink.png" mode="aspectFit" aria-hidden="true" />
-        <text>成员与邀请</text>
+        <text class="grow">成员邀请与档案权限</text>
+        <image class="member-arrow" src="/assets/ui/chevron-muted.png" mode="aspectFit" aria-hidden="true" />
       </button>
-      <button class="tool-entry" data-page="family-manage" bindtap="openFamilyPage">
+      <button class="menu-row" data-page="family-manage" bindtap="openFamilyPage" hover-class="pressed">
         <image class="tool-entry-icon" src="/assets/ui/edit-ink.png" mode="aspectFit" aria-hidden="true" />
-        <text>家庭管理</text>
+        <text class="grow">家庭管理（家庭码 / 伴侣联图 / 合并）</text>
+        <image class="member-arrow" src="/assets/ui/chevron-muted.png" mode="aspectFit" aria-hidden="true" />
       </button>
-      <button class="tool-entry" bindtap="join">
+      <button class="menu-row" bindtap="join" hover-class="pressed">
         <image class="tool-entry-icon" src="/assets/ui/add-ink.png" mode="aspectFit" aria-hidden="true" />
-        <text>加入已有家庭</text>
-      </button>
-      <button wx:if="{{family.id}}" class="tool-entry" data-page="records" bindtap="openFamilyPage">
-        <image class="tool-entry-icon" src="/assets/ui/records-ink.png" mode="aspectFit" aria-hidden="true" />
-        <text>我的记录</text>
-      </button>
-      <button class="tool-entry" bindtap="mine">
-        <image class="tool-entry-icon" src="/assets/ui/user-ink.png" mode="aspectFit" aria-hidden="true" />
-        <text>个人中心</text>
+        <text class="grow">加入已有家庭</text>
+        <image class="member-arrow" src="/assets/ui/chevron-muted.png" mode="aspectFit" aria-hidden="true" />
       </button>
     </view>
 
     <button wx:if="{{hasLegacy}}" class="secondary section" bindtap="importLegacy">导入旧版本的本机资料</button>
   </block>
-  <button class="logout-btn" bindtap="logout">退出登录</button>
+
+  <!-- Member action sheet (replaces abrupt reLaunch on card tap) -->
+  <view wx:if="{{activeMember}}" class="sheet-mask" bindtap="closeMember" catchtouchmove="blockTouch">
+    <view class="member-sheet" catchtap="blockTouch">
+      <view class="member-sheet-head">
+        <image wx:if="{{activeMember.avatar}}" class="member-avatar lg" src="{{activeMember.avatar}}" mode="aspectFill" />
+        <view wx:else class="member-avatar member-initial lg">{{activeMember.initial}}</view>
+        <view class="grow">
+          <view class="member-name">{{activeMember.name}}</view>
+          <view class="member-meta">{{activeMember.kin ? activeMember.kin + ' · ' : ''}}{{activeMember.metaText}}</view>
+        </view>
+        <button class="close-btn" bindtap="closeMember"><image class="ui-icon small-icon" src="/assets/ui/close-muted.png" mode="aspectFit" aria-hidden="true" /></button>
+      </view>
+      <view wx:if="{{activeMember.permission === 'none'}}" class="locked-tip">
+        <image class="locked-icon" src="/assets/ui/lock-muted.png" mode="aspectFit" aria-hidden="true" />
+        <text>可在族谱查看亲属关系，故事内容需本人授权查看</text>
+      </view>
+      <view class="sheet-actions">
+        <button wx:if="{{activeMember.permission !== 'none'}}" class="primary" data-target="museum" bindtap="goMember" loading="{{switching === activeMember.id}}">
+          {{activeMember.deceased ? '进入追思纪念馆' : '进入TA的博物馆'}}
+        </button>
+        <button wx:if="{{activeMember.permission === 'owner' || activeMember.permission === 'contribute'}}" class="secondary" data-target="life" bindtap="goMember" loading="{{switching === activeMember.id}}">
+          {{activeMember.isSelf ? '以本人身份去讲述' : '帮TA记录一段回忆'}}
+        </button>
+        <button class="secondary" data-target="relations" bindtap="goMember">在家族族谱中查看</button>
+      </view>
+    </view>
+  </view>
 </view>

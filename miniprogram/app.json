@@ -19,9 +19,9 @@
   ],
   "window": {
     "navigationBarTitleText": "人生博物馆",
-    "navigationBarBackgroundColor": "#FFFFFF",
+    "navigationBarBackgroundColor": "#FAF9F6",
     "navigationBarTextStyle": "black",
-    "backgroundColor": "#FFFFFF",
+    "backgroundColor": "#FAF9F6",
     "backgroundTextStyle": "dark"
   },
   "networkTimeout": {

@@ -10,7 +10,7 @@
   <button class="time-toggle" bindtap="toggleTime" aria-expanded="{{detailedTime}}">{{detailedTime ? '收起日期选项' : '调整日期选项'}}</button>
   <block wx:if="{{detailedTime}}">
   <view class="row between form-row"><text>能记得多准确</text><picker range="{{precisions}}" value="{{precisionIndex}}" bindchange="choosePrecision"><view class="picker">{{precisions[precisionIndex]}} ▾</view></picker></view>
-  <view class="row between form-row"><text>大约的时间</text><switch color="#214f7b" checked="{{value.time.approximate}}" bindchange="approximate" /></view>
+  <view class="row between form-row"><text>大约的时间</text><switch color="#2D5A7B" checked="{{value.time.approximate}}" bindchange="approximate" /></view>
   <view wx:if="{{value.time.precision !== 'age' && value.time.precision !== 'unknown'}}"><text class="label">仅填写原文明确的年月日</text><view class="row date-fields"><input type="number" value="{{value.time.startYear === null ? '' : value.time.startYear}}" maxlength="4" data-field="startYear" bindinput="time" placeholder="已知年" placeholder-style="color:#8a9097" adjust-position="{{true}}" cursor-spacing="32" /><input wx:if="{{value.time.precision === 'range'}}" type="number" value="{{value.time.endYear === null ? '' : value.time.endYear}}" maxlength="4" data-field="endYear" bindinput="time" placeholder="结束年" placeholder-style="color:#8a9097" adjust-position="{{true}}" cursor-spacing="32" /><input wx:if="{{value.time.precision === 'month' || value.time.precision === 'day'}}" type="number" value="{{value.time.month === null ? '' : value.time.month}}" maxlength="2" data-field="month" bindinput="time" placeholder="月" placeholder-style="color:#8a9097" adjust-position="{{true}}" cursor-spacing="32" /><input wx:if="{{value.time.precision === 'day'}}" type="number" value="{{value.time.day === null ? '' : value.time.day}}" maxlength="2" data-field="day" bindinput="time" placeholder="日" placeholder-style="color:#8a9097" adjust-position="{{true}}" cursor-spacing="32" /></view></view>
   </block>
   </block>
@@ -18,7 +18,7 @@
   <text class="label">地点 · 可留空</text><input value="{{value.location || ''}}" maxlength="200" data-field="location" bindinput="field" placeholder="地点待补充" placeholder-style="color:#8a9097" adjust-position="{{true}}" cursor-spacing="32" />
   <view class="row between form-row"><text>故事分类</text><picker range="{{types}}" value="{{typeIndex}}" bindchange="chooseType"><view class="picker">{{types[typeIndex]}} ▾</view></picker></view>
   <input value="{{value.type}}" maxlength="30" data-field="type" bindinput="field" placeholder="也可自定义类型，如友情、日常、感悟" placeholder-style="color:#8a9097" adjust-position="{{true}}" cursor-spacing="32" />
-  <view class="row between form-row"><text>标为人生里程碑</text><switch color="#252b32" checked="{{!!value.isMilestone}}" bindchange="milestone" /></view>
+  <view class="row between form-row"><text>标为人生里程碑</text><switch color="#2D5A7B" checked="{{!!value.isMilestone}}" bindchange="milestone" /></view>
   </block>
   <view wx:if="{{showEvidence && (section === 'all' || section === 'source')}}"><text class="label">{{value.manual ? "对应的原话 · 粘贴一段连续原文" : "对应的原话"}}</text><textarea wx:if="{{value.manual}}" value="{{value.evidenceQuote}}" maxlength="10000" auto-height data-field="evidenceQuote" bindinput="field" adjust-position="{{true}}" cursor-spacing="32" disable-default-padding="{{true}}" /><view wx:else class="quote pre">{{value.evidenceQuote}}</view><view wx:if="{{value.people.length}}" class="note">提及人物：{{value.people}}</view></view>
 </view>

@@ -29,6 +29,7 @@ Page(
       deathDate: '',
       birthPlace: '',
       occupation: '',
+      customKinship: '',
       identityTags: [],
       presetTags: PRESET_TAGS.map((label) => ({ label, selected: false })),
       customTag: '',
@@ -101,6 +102,7 @@ Page(
             deathDate: p.deathDate || String(p.deathYear || ''),
             birthPlace: p.birthPlace || '',
             occupation: p.occupation || '',
+            customKinship: p.customKinship || '',
             identityTags: tags,
             presetTags: PRESET_TAGS.map((label) => ({ label, selected: tags.includes(label) })),
             genderIndex: Math.max(0, genderValues.indexOf(p.gender)),
@@ -284,6 +286,7 @@ Page(
             deceased: d.deceased,
             birthPlace: d.birthPlace,
             occupation: d.occupation,
+            customKinship: d.customKinship,
             identityTags: d.identityTags,
             bio: d.bio
           };

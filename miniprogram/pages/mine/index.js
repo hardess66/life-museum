@@ -25,7 +25,7 @@ Page(readablePage({
   profile() { openPage(this, { url: '/pages/profile/index' }); },
   museum() { openPage(this, { url: '/pages/museum/index' }); },
   records() { openPage(this, { url: '/pages/records/index' }); },
-  family() { openPage(this, { url: '/pages/family/index' }); },
+  family() { openPage(this, { url: '/pages/relations/index' }); },
   sync() { openPage(this, { url: '/pages/sync/index' }); },
   settings() { openPage(this, { url: '/pages/settings/index' }); }
 }));

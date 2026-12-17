@@ -52,10 +52,26 @@
             <button class="primary" data-id="{{item.id}}" data-approve="1" bindtap="respondPartner" disabled="{{busy}}">同意联图</button>
           </view>
         </block>
-        <view wx:elif="{{item.status === 'active'}}" class="actions">
-          <button class="primary" data-id="{{item.id}}" bindtap="openPartnerTree">查看伴侣联图</button>
-          <button wx:if="{{item.canManage}}" class="secondary" data-id="{{item.id}}" bindtap="unlinkPartner" disabled="{{busy}}">解除联结</button>
-        </view>
+        <block wx:elif="{{item.status === 'active'}}">
+          <view class="actions">
+            <button class="primary" data-id="{{item.id}}" bindtap="openPartnerTree">查看伴侣联图</button>
+            <button wx:if="{{item.canManage}}" class="secondary" data-id="{{item.id}}" bindtap="unlinkPartner" disabled="{{busy}}">解除联结</button>
+          </view>
+          <view wx:if="{{item.canManage && item.peopleA.length && item.peopleB.length}}" class="shared-children-box">
+            <view class="small">共同子女去重核对（已配对 {{item.sharedChildViews.length}} 对）</view>
+            <view wx:for="{{item.sharedChildViews}}" wx:for-item="pair" wx:for-index="pidx" wx:key="childAId" class="row between">
+              <text class="muted small">{{pair.nameA}} ↔ {{pair.nameB}}</text>
+              <text class="danger small" data-link-id="{{item.id}}" data-pair-index="{{pidx}}" bindtap="removeSharedChild">取消配对</text>
+            </view>
+            <picker range="{{item.peopleA}}" range-key="name" value="{{item.pickA || 0}}" data-link-index="{{index}}" data-field="pickA" bindchange="pickSharedChild">
+              <view class="label">甲方子女 · {{item.peopleA[item.pickA || 0].name}}</view>
+            </picker>
+            <picker range="{{item.peopleB}}" range-key="name" value="{{item.pickB || 0}}" data-link-index="{{index}}" data-field="pickB" bindchange="pickSharedChild">
+              <view class="label">乙方子女 · {{item.peopleB[item.pickB || 0].name}}</view>
+            </picker>
+            <button class="secondary" data-link-index="{{index}}" bindtap="addSharedChild" disabled="{{busy}}">确认为同一位共同子女</button>
+          </view>
+        </block>
       </view>
       <block wx:if="{{management.admin && people.length}}">
         <picker range="{{people}}" range-key="name" value="{{partnerPersonIndex}}" data-key="partnerPersonIndex" bindchange="pick"><view class="label">本家庭配偶人物 · {{people[partnerPersonIndex].name}}</view></picker>

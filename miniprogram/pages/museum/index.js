@@ -122,7 +122,13 @@ Page(readablePage({
       ...((this._feedbackCache.get(c.personId) || {})[c.id] || {})
     }));
     const familyTabs = this.data.view === 'family' && visible.length > 1
-      ? visible.map(s => ({ id: s.person.id, name: s.person.name }))
+      ? visible.map(s => ({
+          id: s.person.id,
+          name: s.person.name,
+          initial: s.person.name.slice(0, 1),
+          avatar: s.person.avatar || '',
+          deceased: !!s.person.deceased
+        }))
       : [];
     const feature = featured(visible.map(s => s.person), family.anniversaries, visible.flatMap(s => s.events));
     const activePersonId =
@@ -328,6 +334,8 @@ Page(readablePage({
       openPage(this, { url: '/pages/memorials/index?personId=' + encodeURIComponent(personId) + '&create=1' });
     } else if (action === 'milestone') {
       openPage(this, { url: '/pages/editor/index' });
+    } else if (action === 'voice') {
+      openPage(this, { url: '/pages/voice-box/index?personId=' + encodeURIComponent(personId) + '&familyId=' + encodeURIComponent(familyId) });
     } else if (action === 'relation') {
       const session = account.snapshot();
       const family = session && session.families.find(f => f.id === familyId);

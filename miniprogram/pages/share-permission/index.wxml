@@ -9,7 +9,7 @@
     <view class="subheading share-section-title">选择谁可以查看</view>
     <radio-group class="scope-list" bindchange="choose">
       <label wx:for="{{options}}" wx:key="id" class="scope-card {{scope === item.id ? 'selected' : ''}}">
-        <radio class="scope-radio" disabled="{{revoking}}" value="{{item.id}}" checked="{{scope === item.id}}" color="#252b32" />
+        <radio class="scope-radio" disabled="{{revoking}}" value="{{item.id}}" checked="{{scope === item.id}}" color="#2D5A7B" />
         <view class="scope-body">
           <view class="scope-title">{{item.title}}</view>
           <view wx:if="{{item.desc}}" class="scope-desc">{{item.desc}}</view>

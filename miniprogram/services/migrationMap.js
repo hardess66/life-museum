@@ -189,10 +189,10 @@ function buildMigrationRoute({ person = null, familyHall = null, state = null, c
     height: 24,
     callout: {
       content: (idx + 1) + '. ' + s.location + (s.yearLabel ? ' (' + s.yearLabel + ')' : ''),
-      color: '#252b32',
+      color: '#2D5A7B',
       fontSize: 13,
       borderRadius: 8,
-      bgColor: '#ffffff',
+      bgColor: '#FAF9F6',
       padding: 6,
       display: 'ALWAYS'
     }
@@ -201,7 +201,7 @@ function buildMigrationRoute({ person = null, familyHall = null, state = null, c
   const polyline = mappedStops.length >= 2
     ? [{
         points: mappedStops.map(s => ({ latitude: s.latitude, longitude: s.longitude })),
-        color: '#252b32CC',
+        color: '#2D5A7BCC',
         width: 3,
         arrowLine: true,
         dottedLine: false

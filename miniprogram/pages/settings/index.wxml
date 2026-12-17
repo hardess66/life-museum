@@ -1,7 +1,7 @@
 <view class="page settings-page" style="{{readingStyle}}">
   <view wx:if="{{error}}" class="error">{{error}}</view>
   <view class="settings-section">
-    <view class="setting-row"><view class="grow"><view class="subheading">智能追问</view></view><switch checked="{{smartFollowup}}" bindchange="setSmartFollowup" color="#252b32" aria-label="智能追问" /></view>
+    <view class="setting-row"><view class="grow"><view class="subheading">智能追问</view></view><switch checked="{{smartFollowup}}" bindchange="setSmartFollowup" color="#2D5A7B" aria-label="智能追问" /></view>
 
   </view>
   <view class="settings-section"><view class="subheading">阅读字号</view><view class="reading-options"><button wx:for="{{[20,22,24]}}" wx:key="*this" class="{{readingSize === item ? 'selected' : ''}}" data-size="{{item}}" bindtap="setReadingSize">{{item === 20 ? '大字' : item === 22 ? '更大' : '最大'}}</button></view></view>

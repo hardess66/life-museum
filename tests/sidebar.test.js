@@ -5,12 +5,13 @@ const path = require('node:path');
 const app = require('../miniprogram/app.json');
 const chat = require('../miniprogram/services/chatPage');
 
-test('侧边栏保留原有菜单，历史对话和人物页都使用普通页面路由', (t) => {
+test('侧边栏收口为统一家族入口，历史对话和人物页都使用普通页面路由', (t) => {
   const view = fs.readFileSync(path.join(__dirname, '../miniprogram/pages/life/index.wxml'), 'utf8');
   assert.equal(app.tabBar, undefined);
   assert.match(view, /bindtap="openSidebar"/);
+  assert.match(view, /bindtap="openPersonSwitcher"/);
   const entries = Array.from(view.matchAll(/data-page="([^"]+)" bindtap="sidebarPage"/g), (m) => m[1]);
-  assert.deepEqual(entries, ['museum', 'relations', 'records', 'family', 'mine', 'family']);
+  assert.deepEqual(entries, ['museum', 'relations', 'records', 'mine', 'family']);
   const pages = chat(),
     opened = [];
   global.wx = { navigateTo: ({ url }) => opened.push(url), hideKeyboard() {} };
