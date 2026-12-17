@@ -101,7 +101,31 @@ test('已给出的时间地点不用再问，模型回复必须与要素覆盖�
   assert.equal(nextInterview(record).stage, 'event_people_relation');
   const coverage = { time: 'mentioned', place: 'mentioned', event: 'mentioned', people: 'mentioned', relation: 'mentioned', feeling: 'missing' };
   assert.equal(validateGuideReply({ coverage, stage: 'feeling', question: '心里是什么滋味？' }, 'time_place').stage, 'feeling');
+  assert.equal(validateGuideReply({ coverage, stage: 'event_people_relation', question: '那天之后呢？' }, 'time_place').stage, 'feeling');
   assert.throws(() => validateGuideReply({ coverage, stage: 'supplement_confirm', question: '还有吗？' }, 'time_place'));
+});
+
+test('AI 适配器按文件头识别图片与音频格式，并将静音 ASR 响应映射为 EMPTY_TRANSCRIPT', async t => {
+  const { createAdapter, detectImageMime, detectAudioFormat } = require('../cloudfunctions/lifeMuseum/ai/adapters/qwen');
+  assert.equal(detectImageMime(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])), 'image/png');
+  assert.equal(detectImageMime(Buffer.from('RIFF0000WEBP')), 'image/webp');
+  assert.equal(detectImageMime(Buffer.from([255, 216, 255, 224])), 'image/jpeg');
+  assert.equal(detectAudioFormat({ originalname: 'record.mp3', buffer: Buffer.from('RIFF0000WAVE') }), '.wav');
+  assert.equal(detectAudioFormat({ originalname: 'record.mp3', buffer: Buffer.from([0, 0, 0, 24, 102, 116, 121, 112, 77, 52, 65, 32]) }), '.m4a');
+  assert.equal(detectAudioFormat({ originalname: 'record.mp3', buffer: Buffer.from([0xff, 0xf3, 0x48, 0xc0]) }), '.mp3');
+
+  const origFetch = global.fetch;
+  t.after(() => { global.fetch = origFetch; });
+  global.fetch = async () => ({
+    ok: false,
+    status: 400,
+    async json() { return { code: 'CLIENT_ERROR', message: 'ASR_RESPONSE_HAVE_NO_WORDS' }; }
+  });
+  const adapter = createAdapter({ AI_API_KEY: 'test-key', AI_ASR_MODEL: 'qwen-audio-3.1-asr-flash' });
+  await assert.rejects(
+    () => adapter.transcribeAudio({ originalname: 'record.mp3', buffer: Buffer.from([0xff, 0xf3, 0x48, 0xc0]) }),
+    err => err && err.code === 'EMPTY_TRANSCRIPT' && err.status === 422
+  );
 });
 
 test('同一旧记录的不同故事独立限四张，移除后可以补图', () => {

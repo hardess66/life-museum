@@ -5,7 +5,7 @@
 
   <!-- Center Brand Emblem & Identity -->
   <view class="login-brand">
-    <image class="brand-logo" src="/assets/brand/logo-mark.png" mode="aspectFit" aria-hidden="true" />
+    <image class="brand-logo" src="/assets/brand/logo-mark.gif" mode="aspectFill" aria-hidden="true" />
     <view class="brand-title">人生博物馆</view>
     <view class="brand-rule" aria-hidden="true"></view>
     <view class="brand-subtitle">人活的就是几个瞬间</view>

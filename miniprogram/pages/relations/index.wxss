@@ -1,8 +1,8 @@
 .family-shell{height:100vh;display:flex;flex-direction:column;background:var(--bg);overflow:hidden;font-size:var(--small-size)}
 .family-shell button{margin:0}
 
-/* Top single-row navigation bar */
-.top-bar{flex-shrink:0;display:flex;align-items:center;gap:8px;padding:8px 14px 10px;background:var(--bg);border-bottom:1px solid var(--line);z-index:8}
+/* Top single-row navigation bar — iOS Liquid Glass */
+.top-bar{flex-shrink:0;display:flex;align-items:center;gap:8px;padding:8px 14px 10px;background:rgba(255,255,255,.78);-webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur);border-bottom:1px solid rgba(15,28,48,.06);z-index:8}
 .family-shell .family-pill{display:inline-flex;align-items:center;gap:4px;width:auto;max-width:120px;min-height:36px;padding:4px 10px;border:1px solid var(--line);border-radius:999px;background:var(--surface);color:var(--ink);font-size:var(--caption-size);font-weight:600;flex-shrink:0}
 .family-pill-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pill-caret{width:12px;height:12px;flex-shrink:0;transform:rotate(90deg);opacity:.65}
@@ -29,16 +29,16 @@
 .overlay-banner{pointer-events:auto;display:inline-flex;align-items:center;gap:10px;max-width:100%;padding:7px 12px 7px 14px;border-radius:999px;font-size:13px;line-height:1.4;box-shadow:var(--shadow-float)}
 .overlay-focus{background:var(--accent);color:#fff}
 .overlay-focus-text{font-weight:500}
-.overlay-partner{background:var(--surface);color:var(--ink);border:1px solid var(--line)}
+.overlay-partner{background:var(--glass-bg);-webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur);color:var(--ink);border:1px solid var(--glass-border);box-shadow:var(--glass-shadow)}
 .overlay-danger{background:var(--danger-wash);color:var(--danger);border:1px solid var(--danger-line)}
 .family-shell .overlay-reset-btn{width:auto;min-height:26px;padding:2px 10px;border:0;border-radius:999px;background:rgba(255,255,255,.22);color:#fff;font-size:12px;font-weight:600}
 .overlay-partner .overlay-reset-btn{background:var(--accent-soft);color:var(--accent)}
-.family-shell .overlay-unlinked{pointer-events:auto;display:inline-flex;align-items:center;gap:6px;width:auto;min-height:32px;padding:5px 14px;border:1px solid #d5e2ec;border-radius:999px;background:rgba(255,255,255,.94);color:var(--accent);font-size:13px;font-weight:500;box-shadow:var(--shadow-card)}
+.family-shell .overlay-unlinked{pointer-events:auto;display:inline-flex;align-items:center;gap:6px;width:auto;min-height:32px;padding:5px 14px;border:1px solid var(--glass-border);border-radius:999px;background:var(--glass-bg);-webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur);color:var(--accent);font-size:13px;font-weight:500;box-shadow:var(--glass-shadow)}
 .overlay-arrow{width:13px;height:13px}
 
 /* Partner bilateral wings */
 .partner-wing{position:absolute;top:0;pointer-events:none;z-index:0}
-.wing-left{left:0;background:rgba(45,90,123,.03)}
+.wing-left{left:0;background:rgba(20,110,235,.03)}
 .wing-right{background:rgba(158,112,56,.035)}
 .wing-label{position:absolute;top:14px;left:16px;font-size:12px;font-weight:600;color:var(--muted);letter-spacing:.4px}
 .wing-right .wing-label{left:auto;right:16px}
@@ -46,7 +46,7 @@
 
 /* Generation guide lines */
 .gen-guide{position:absolute;left:0;right:0;height:0;pointer-events:none;display:flex;align-items:center;z-index:1}
-.gen-pill{position:absolute;left:12px;top:-11px;min-width:44px;height:22px;padding:0 8px;line-height:20px;text-align:center;font-size:11px;font-weight:500;color:var(--quiet);background:rgba(250,249,246,.92);border:1px solid var(--line);border-radius:999px}
+.gen-pill{position:absolute;left:12px;top:-11px;min-width:44px;height:22px;padding:0 8px;line-height:20px;text-align:center;font-size:11px;font-weight:500;color:var(--quiet);background:rgba(255,255,255,.84);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border:1px solid var(--line);border-radius:999px}
 .gen-line{position:absolute;left:64px;right:16px;top:0;height:0;border-top:1px solid #eceef1}
 
 /* Orthogonal bus lines & minimal union dot */
@@ -82,7 +82,7 @@
 .node-card.kin-inlaw .node-sub{color:var(--kin-inlaw)}
 
 /* Focus highlight card */
-.node-card.is-focus{border:1.5px solid var(--accent);background:#f9fcff;box-shadow:0 4px 14px rgba(45,90,123,.18)}
+.node-card.is-focus{border:1.5px solid var(--accent);background:#f6faff;box-shadow:0 4px 14px rgba(20,110,235,.20)}
 .node-card.is-focus .node-sub{color:var(--accent);font-weight:600}
 
 /* Warm memorial card (no harsh grayscale!) */
@@ -97,19 +97,19 @@
 .family-tag{position:absolute;top:-9px;right:6px;font-size:10px;line-height:15px;padding:0 5px;border-radius:5px;background:var(--surface);border:1px solid var(--line);color:var(--muted);white-space:nowrap}
 
 /* Local branch expand bubble (+N) */
-.family-shell .branch-expand-pill{position:absolute;right:-8px;bottom:-9px;z-index:5;width:auto;min-width:26px;height:22px;min-height:22px;padding:0 7px;border:1.5px solid var(--surface);border-radius:999px;background:var(--accent);color:#fff;font-size:11px;font-weight:600;line-height:19px;box-shadow:0 2px 6px rgba(45,90,123,.28)}
+.family-shell .branch-expand-pill{position:absolute;right:-8px;bottom:-9px;z-index:5;width:auto;min-width:26px;height:22px;min-height:22px;padding:0 7px;border:1.5px solid var(--surface);border-radius:999px;background:var(--accent);color:#fff;font-size:11px;font-weight:600;line-height:19px;box-shadow:0 2px 6px rgba(20,110,235,.30)}
 
 /* Tree empty state */
 .tree-empty{height:100%;display:flex;align-items:center;justify-content:center;padding:24px}
 .empty-card{width:100%;max-width:320px;padding:28px 22px;background:var(--surface);border:1px solid var(--line);border-radius:20px;text-align:center;box-shadow:var(--shadow-card)}
 .empty-actions{display:flex;flex-direction:column;gap:10px;margin-top:18px}
 
-/* Bottom-left subtle stat pill */
-.canvas-meta-pill{position:absolute;left:16px;bottom:calc(20px + env(safe-area-inset-bottom));z-index:5;padding:5px 12px;border-radius:999px;background:rgba(255,255,255,.88);border:1px solid var(--line);font-size:12px;color:var(--muted);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+/* Bottom-left subtle stat pill — iOS Liquid Glass */
+.canvas-meta-pill{position:absolute;left:16px;bottom:calc(20px + env(safe-area-inset-bottom));z-index:5;padding:5px 12px;border-radius:999px;background:var(--glass-bg);border:1px solid var(--glass-border);box-shadow:var(--glass-shadow);font-size:12px;color:var(--muted);-webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur)}
 
-/* Bottom-right micro control island + contextual FAB */
+/* Bottom-right micro control island + contextual FAB — iOS Liquid Glass */
 .control-island{position:absolute;right:16px;bottom:calc(20px + env(safe-area-inset-bottom));z-index:6;display:flex;flex-direction:column;align-items:center;gap:10px}
-.island-group{display:flex;flex-direction:column;align-items:center;padding:4px;background:rgba(255,255,255,.94);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow-float);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
+.island-group{display:flex;flex-direction:column;align-items:center;padding:4px;background:var(--glass-bg);border:1px solid var(--glass-border);border-radius:18px;box-shadow:var(--glass-shadow);-webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur)}
 .family-shell .island-btn{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;width:44px;height:44px;min-height:44px;padding:4px;border:0;border-radius:12px;background:transparent;color:var(--ink)}
 .family-shell .island-btn.is-on{background:var(--accent-soft);color:var(--accent)}
 .island-icon{width:18px;height:18px}
@@ -160,9 +160,9 @@
 .cat-pill-inlaw{background:var(--kin-inlaw-bg);color:var(--kin-inlaw)}
 .cat-pill-other{background:var(--wash);color:var(--muted)}
 
-/* Bottom sheets & popovers */
-.sheet-mask{position:fixed;inset:0;z-index:40;background:var(--mask);-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px);display:flex;align-items:flex-end}
-.bottom-sheet,.legend-card,.person-sheet{width:100%;box-sizing:border-box;background:var(--surface);border-radius:22px 22px 0 0;padding:18px 18px calc(20px + env(safe-area-inset-bottom));box-shadow:0 -8px 32px rgba(24,36,48,.14)}
+/* Bottom sheets & popovers — iOS Liquid Glass */
+.sheet-mask{position:fixed;inset:0;z-index:40;background:var(--mask);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);display:flex;align-items:flex-end}
+.bottom-sheet,.legend-card,.person-sheet{width:100%;box-sizing:border-box;background:var(--glass-sheet);-webkit-backdrop-filter:saturate(200%) blur(28px);backdrop-filter:saturate(200%) blur(28px);border-top:1px solid var(--glass-border);border-radius:26px 26px 0 0;padding:18px 18px calc(20px + env(safe-area-inset-bottom));box-shadow:0 -10px 38px rgba(15,35,70,.14)}
 .person-sheet{max-height:82vh}
 .sheet-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
 .sheet-head .subheading{margin:0}

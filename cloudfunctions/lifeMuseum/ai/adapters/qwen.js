@@ -7,8 +7,26 @@ const { AppError } = require('../errors');
 const prompt = require('../prompt');
 const { GuideInput, GuideReply, GUIDE_PROMPT, validateGuideReply } = require('../guide');
 const { RevisionReply, REVISION_PROMPT } = require('../revise');
-const AUDIO_MIME = { '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.webm': 'audio/webm' };
+const AUDIO_MIME = { '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.webm': 'audio/webm', '.m4a': 'audio/mp4' };
 const MAX_ENCODED_AUDIO_BYTES = 10 * 1024 * 1024;
+
+function detectImageMime(buffer) {
+  if (Buffer.isBuffer(buffer)) {
+    if (buffer.length >= 8 && buffer[0] === 137 && buffer[1] === 80 && buffer[2] === 78 && buffer[3] === 71) return 'image/png';
+    if (buffer.length >= 12 && buffer.subarray(0, 4).toString() === 'RIFF' && buffer.subarray(8, 12).toString() === 'WEBP') return 'image/webp';
+  }
+  return 'image/jpeg';
+}
+
+function detectAudioFormat(file) {
+  const buffer = file && file.buffer;
+  if (Buffer.isBuffer(buffer)) {
+    if (buffer.length >= 12 && buffer.subarray(0, 4).toString() === 'RIFF' && buffer.subarray(8, 12).toString() === 'WAVE') return '.wav';
+    if (buffer.length >= 12 && buffer.subarray(4, 8).toString() === 'ftyp') return '.m4a';
+    if (buffer.length >= 4 && buffer[0] === 0x1a && buffer[1] === 0x45 && buffer[2] === 0xdf && buffer[3] === 0xa3) return '.webm';
+  }
+  return require('node:path').extname((file && file.originalname) || '.mp3').toLowerCase();
+}
 
 // 百炼 OpenAI 兼容协议；SDK 只向这里配置的百炼地址发请求。
 function createAdapter(env = process.env) {
@@ -59,8 +77,9 @@ function createAdapter(env = process.env) {
     },
     async transcribeAudio(file) {
       needClient();
-      const mime = AUDIO_MIME[require('node:path').extname(file.originalname).toLowerCase()];
-      if (!mime) throw new AppError('INVALID_FILE_TYPE', '千问短录音转写支持 mp3、wav 或 webm，请重新录制');
+      const ext = detectAudioFormat(file);
+      const mime = AUDIO_MIME[ext];
+      if (!mime) throw new AppError('INVALID_FILE_TYPE', '千问短录音转写支持 mp3、wav、m4a 或 webm，请重新录制');
       // 仅在服务端内存中转成 data URI，不上传至素材库，不写入小程序 Storage。
       const data = 'data:' + mime + ';base64,' + file.buffer.toString('base64');
       if (Buffer.byteLength(data) > MAX_ENCODED_AUDIO_BYTES) throw new AppError('FILE_TOO_LARGE', '音频编码后不能超过 10 MB，请使用约 7.5 MB 以内的短录音', 413);
@@ -71,14 +90,18 @@ function createAdapter(env = process.env) {
           method: 'POST', headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
           body: JSON.stringify({ model: asrModel,
             input: { messages: [{ role: 'user', content: [{ type: 'input_audio', input_audio: { data } }] }] },
-            parameters: { format: require('node:path').extname(file.originalname).slice(1).toLowerCase(), sample_rate: '16000' }
+            parameters: { format: ext.slice(1).toLowerCase(), sample_rate: '16000' }
           }),
           signal: AbortSignal.timeout(timeout)
         });
-        if (!response.ok) { const error = new Error('ASR request failed'); error.status = response.status; throw error; }
-        const result = await response.json();
-        if (result.code) throw new AppError('AI_PROVIDER_ERROR', '语音转写暂不可用，请稍后重试', 502);
-        text = result.output && result.output.text;
+        let result = null;
+        try { result = await response.json(); } catch (ignored) {}
+        if (result && /ASR_RESPONSE_HAVE_NO_WORDS|NO_SPEECH|EMPTY_AUDIO/i.test(String(result.message || '') + ' ' + String(result.code || ''))) {
+          throw new AppError('EMPTY_TRANSCRIPT', '没有识别到有效语音，请回听后重试', 422);
+        }
+        if (!response.ok) { const error = new Error((result && result.message) || 'ASR request failed'); error.status = response.status; throw error; }
+        if (result && result.code) throw new AppError('AI_PROVIDER_ERROR', '语音转写暂不可用，请稍后重试', 502);
+        text = result && result.output && result.output.text;
       } else {
         const result = await client.chat.completions.create({
           model: asrModel,
@@ -161,8 +184,8 @@ function createAdapter(env = process.env) {
     },
     async ocrImage(buffer) {
       needClient();
-      const visionModel = (env.AI_VISION_MODEL || '').trim() || 'qwen-vl-ocr-latest';
-      const dataUrl = 'data:image/jpeg;base64,' + buffer.toString('base64');
+      const visionModel = (env.AI_VISION_MODEL || '').trim() || 'qwen-vl-ocr';
+      const dataUrl = 'data:' + detectImageMime(buffer) + ';base64,' + buffer.toString('base64');
       const result = await client.chat.completions.create({
         model: visionModel,
         messages: [
@@ -184,4 +207,4 @@ function createAdapter(env = process.env) {
     }
   };
 }
-module.exports = { createAdapter };
+module.exports = { createAdapter, detectImageMime, detectAudioFormat };

@@ -106,8 +106,9 @@ test('1. + 号快捷入口按场景语境化出现在博物馆与家族页，聊
   const lifeWxml = fs.readFileSync(path.join(__dirname, '../miniprogram/pages/life/index.wxml'), 'utf8');
   const museumWxml = fs.readFileSync(path.join(__dirname, '../miniprogram/pages/museum/index.wxml'), 'utf8');
   const relationsWxml = fs.readFileSync(path.join(__dirname, '../miniprogram/pages/relations/index.wxml'), 'utf8');
-  assert.doesNotMatch(lifeWxml, /fab-add|openQuickMenu/);
-  assert.match(lifeWxml, /attachment-ink\.png/);
+  assert.doesNotMatch(lifeWxml, /fab-add|openQuickMenu|attach-tray|toggleAttachTray/);
+  assert.match(lifeWxml, /bindtap="addPhoto"[\s\S]*?photo-ink\.png/);
+  assert.ok(lifeWxml.indexOf('class="recommendations"') < lifeWxml.indexOf('class="composer"'));
   assert.match(museumWxml, /fab-add/);
   assert.match(museumWxml, /记温暖瞬间/);
   assert.match(museumWxml, /写纪念文章/);

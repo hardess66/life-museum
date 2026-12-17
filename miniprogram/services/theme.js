@@ -1,8 +1,102 @@
 // Centralized visual theme tokens for Canvas, Map, and dynamic UI components.
-// Active preset: C — Warm Gallery × Muted Slate Blue (暖白画廊 × 克制石板蓝).
-// Presets A (warmParchment) and B (celadon) are retained as ready-to-switch backups.
+// Active preset: brightGlass — Bright White × iOS Liquid Glass & Sky Blue (纯白画布 × iOS 液态玻璃晴蓝).
+// Other presets (xuanSkyBlue, warmSlate, warmParchment, celadon) are retained as ready-to-switch backups.
 
 const PRESETS = {
+  brightGlass: {
+    name: '亮白画布 × iOS 液态玻璃晴蓝',
+    bg: '#FFFFFF',
+    surface: '#FFFFFF',
+    wash: '#F4F6FA',
+    washWarm: '#F6F4EF',
+    selected: '#E8F2FF',
+    line: '#E6ECF4',
+    strongLine: '#CBD5E1',
+    accent: '#146EEB',
+    accentSoft: '#EBF3FF',
+    ink: '#1B2430',
+    muted: '#5B6675',
+    quiet: '#7F8A99',
+    avatarBg: '#EEF3FA',
+    avatarInk: '#2C4A70',
+    danger: '#C8433C',
+    warning: '#A66C20',
+    success: '#28805C',
+    tree: {
+      lineDefault: '#D4DCE7',
+      lineFocus: '#146EEB',
+      lineSpouse: '#9E7470',
+      lineSpouseFocus: '#C85A53',
+      unionMarried: '#146EEB',
+      unionDefault: '#96A2B2',
+      guideLine: '#EEF2F7',
+      guideBg: '#FFFFFF',
+      guideText: '#7F8A99',
+      direct: '#146EEB',
+      directBg: '#EBF3FF',
+      spouse: '#C85A53',
+      spouseBg: '#FCF0EF',
+      collateral: '#288064',
+      collateralBg: '#EAF6F1',
+      inlaw: '#AD742B',
+      inlawBg: '#FBF3E6',
+      other: '#7F8A99',
+      otherBg: '#F4F6FA',
+      memorialBg: '#F7F4EE',
+      memorialBorder: '#DFD1B8',
+      memorialInk: '#7A6546',
+      partnerLeftBg: 'rgba(20, 110, 235, 0.032)',
+      partnerRightBg: 'rgba(173, 116, 43, 0.035)',
+      partnerAxis: '#D6DFEC'
+    }
+  },
+  xuanSkyBlue: {
+    name: '宣纸暖白 × 晴空亮蓝',
+    bg: '#FAF8F4',
+    surface: '#FFFFFF',
+    wash: '#F3F0EA',
+    washWarm: '#F5F0E6',
+    selected: '#E6F0FF',
+    line: '#E8E4DC',
+    strongLine: '#CFCAC0',
+    accent: '#146EEB',
+    accentSoft: '#EBF3FF',
+    ink: '#1F2733',
+    muted: '#5B6573',
+    quiet: '#7C8694',
+    avatarBg: '#F0E8DA',
+    avatarInk: '#5A4938',
+    danger: '#C0453E',
+    warning: '#A36A22',
+    success: '#2E7D5B',
+    tree: {
+      lineDefault: '#CFCAC0',
+      lineFocus: '#146EEB',
+      lineSpouse: '#9B706B',
+      lineSpouseFocus: '#C25B54',
+      unionMarried: '#146EEB',
+      unionDefault: '#939BA6',
+      guideLine: '#EBE7DF',
+      guideBg: '#FAF8F4',
+      guideText: '#7C8694',
+      direct: '#146EEB',
+      directBg: '#EBF3FF',
+      spouse: '#C25B54',
+      spouseBg: '#FCF0EF',
+      collateral: '#2E7D63',
+      collateralBg: '#EAF5F0',
+      inlaw: '#A6722E',
+      inlawBg: '#FAF2E6',
+      other: '#7C8694',
+      otherBg: '#F3F0EA',
+      memorialBg: '#F5F0E6',
+      memorialBorder: '#D8C7A8',
+      memorialInk: '#7A6546',
+      partnerLeftBg: 'rgba(20, 110, 235, 0.035)',
+      partnerRightBg: 'rgba(166, 114, 46, 0.04)',
+      partnerAxis: '#D5D0C6'
+    }
+  },
   warmSlate: {
     name: '暖白画廊 × 克制石板蓝',
     bg: '#FAF9F6',
@@ -92,7 +186,7 @@ const PRESETS = {
   }
 };
 
-const ACTIVE_THEME_KEY = 'warmSlate';
+const ACTIVE_THEME_KEY = 'brightGlass';
 const THEME = PRESETS[ACTIVE_THEME_KEY];
 
 module.exports = { THEME, PRESETS, ACTIVE_THEME_KEY };

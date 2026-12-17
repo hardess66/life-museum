@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1080" viewBox="-70 -102 540 540">
+<defs>
+<linearGradient id="bg" gradientUnits="userSpaceOnUse" x1="98" y1="-102" x2="306" y2="438"><stop offset="0" stop-color="#ffffff"/><stop offset="0.64" stop-color="#ffffff"/><stop offset="1" stop-color="#f4f9ff"/></linearGradient>
+<linearGradient id="pen" gradientUnits="userSpaceOnUse" x1="100" y1="54" x2="373" y2="317"><stop offset="0" stop-color="#2191ff"/><stop offset="0.5" stop-color="#1677ff"/><stop offset="0.85" stop-color="#1169fe"/><stop offset="1" stop-color="#0755fc"/></linearGradient>
+<linearGradient id="fold" gradientUnits="userSpaceOnUse" x1="235" y1="200" x2="421" y2="282"><stop offset="0" stop-color="#60ceff" stop-opacity="0"/><stop offset="0.52" stop-color="#60ceff" stop-opacity="0.065"/><stop offset="1" stop-color="#0853ff" stop-opacity="0.6"/></linearGradient>
+<linearGradient id="light" gradientUnits="userSpaceOnUse" x1="-270" y1="116" x2="-149" y2="157"><stop offset="0" stop-color="#1677ff" stop-opacity="0"/><stop offset="0.25" stop-color="#0e63ff" stop-opacity="0.54"/><stop offset="0.48" stop-color="#60ceff" stop-opacity="0.92"/><stop offset="0.62" stop-color="#76ddff" stop-opacity="0.84"/><stop offset="1" stop-color="#1677ff" stop-opacity="0"/></linearGradient>
+<linearGradient id="wave" gradientUnits="userSpaceOnUse" x1="440" y1="260" x2="38" y2="390"><stop offset="0" stop-color="#deecff" stop-opacity="0.53"/><stop offset="1" stop-color="#e2eeff" stop-opacity="0.07"/></linearGradient>
+<radialGradient id="pulse"><stop stop-color="#60ceff" stop-opacity=".99"/><stop offset=".35" stop-color="#91ddff" stop-opacity=".62"/><stop offset="1" stop-color="#cbe8ff" stop-opacity="0"/></radialGradient>
+
+</defs><g>
+<rect x="-70" y="-102" width="540" height="540" fill="url(#bg)"/>
+<path fill="url(#wave)" d="M-70 331.9999446200689Q208 421.9999446200689 470 305.9999446200689V440H-70Z"/>
+<path fill="none" stroke="#ffffff" stroke-opacity="0.82" stroke-width="1.2" d="M-70 331.9999446200689Q208 421.9999446200689 470 305.9999446200689"/>
+<g transform="translate(200 167.9999525493583) scale(1.0000003400271908) translate(-200 -168)">
+<g fill="url(#pen)"><path d="M166 40Q177 5 214 5H255Q289 5 273 44C235 135 224 152 139 159C196 164 200 174 171 213Q130 273 88 307Q61 327 38 304L10 276Q-8 257 15 242C93 194 138 130 166 40Z" transform="translate(-1.0956791304553574e-11 0)"/><path d="M254 94C246 147 257 153 308 159C261 165 255 176 301 209Q336 234 385 254Q407 263 390 281L362 309Q341 330 308 312Q248 278 213 210C202 188 235 161 254 94Z" transform="translate(1.3695989130691966e-11 0)"/></g>
+<path d="M254 94C246 147 257 153 308 159C261 165 255 176 301 209Q336 234 385 254Q407 263 390 281L362 309Q341 330 308 312Q248 278 213 210C202 188 235 161 254 94Z" transform="translate(1.3695989130691966e-11 0)" fill="url(#fold)"/>
+
+
+</g></g></svg>

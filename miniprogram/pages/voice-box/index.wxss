@@ -1,5 +1,5 @@
 .record-stage{background:var(--surface);text-align:center;padding:24px 18px}
-.page .big-mic-btn{width:84px;height:84px;min-height:84px;margin:4px auto 14px;padding:0;border:0;border-radius:50%;background:var(--accent);display:flex;align-items:center;justify-content:center;box-shadow:0 8px 24px rgba(45,90,123,.26)}
+.page .big-mic-btn{width:84px;height:84px;min-height:84px;margin:4px auto 14px;padding:0;border:0;border-radius:50%;background:var(--accent);display:flex;align-items:center;justify-content:center;box-shadow:0 8px 24px rgba(20,110,235,.28)}
 .page .big-mic-btn.is-recording{background:var(--danger);box-shadow:0 8px 24px rgba(176,74,68,.3)}
 .big-mic-icon{width:34px;height:34px}
 .record-status{font-size:var(--body-size);font-weight:600;color:var(--ink);margin-bottom:4px}

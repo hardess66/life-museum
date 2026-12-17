@@ -3,25 +3,13 @@
     "pages/login/index",
     "pages/life/index",
     "pages/register/index",
-    "pages/family/index",
-    "pages/museum/index",
-    "pages/relations/index",
-    "pages/mine/index",
-    "pages/editor/index",
-    "pages/voice/index",
-    "pages/records/index",
-    "pages/record-detail/index",
-    "pages/confirm/index",
-    "pages/event-detail/index",
-    "pages/share-permission/index",
-    "pages/invite/index",
-    "pages/notifications/index"
+    "pages/museum/index"
   ],
   "window": {
     "navigationBarTitleText": "人生博物馆",
-    "navigationBarBackgroundColor": "#FAF9F6",
+    "navigationBarBackgroundColor": "#FFFFFF",
     "navigationBarTextStyle": "black",
-    "backgroundColor": "#FAF9F6",
+    "backgroundColor": "#FFFFFF",
     "backgroundTextStyle": "dark"
   },
   "networkTimeout": {
@@ -37,7 +25,88 @@
   "style": "v2",
   "lazyCodeLoading": "requiredComponents",
   "sitemapLocation": "sitemap.json",
+  "preloadRule": {
+    "pages/life/index": {
+      "network": "wifi",
+      "packages": [
+        "pages/relations",
+        "pages/event-detail"
+      ]
+    }
+  },
   "subPackages": [
+    {
+      "root": "pages/relations",
+      "pages": [
+        "index"
+      ]
+    },
+    {
+      "root": "pages/family",
+      "pages": [
+        "index"
+      ]
+    },
+    {
+      "root": "pages/mine",
+      "pages": [
+        "index"
+      ]
+    },
+    {
+      "root": "pages/editor",
+      "pages": [
+        "index"
+      ]
+    },
+    {
+      "root": "pages/voice",
+      "pages": [
+        "index"
+      ]
+    },
+    {
+      "root": "pages/records",
+      "pages": [
+        "index"
+      ]
+    },
+    {
+      "root": "pages/record-detail",
+      "pages": [
+        "index"
+      ]
+    },
+    {
+      "root": "pages/confirm",
+      "pages": [
+        "index"
+      ]
+    },
+    {
+      "root": "pages/event-detail",
+      "pages": [
+        "index"
+      ]
+    },
+    {
+      "root": "pages/share-permission",
+      "pages": [
+        "index"
+      ]
+    },
+    {
+      "root": "pages/invite",
+      "pages": [
+        "index"
+      ]
+    },
+    {
+      "root": "pages/notifications",
+      "pages": [
+        "index"
+      ]
+    },
     {
       "root": "pages/revise",
       "pages": [

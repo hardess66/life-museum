@@ -62,7 +62,15 @@ Component({
         }
         return added;
       } catch (e) {
-        if (this._attached && !/cancel/i.test(e.errMsg || '')) this.setData({ error: e.message || '照片未添加完成，请重试；已添加的照片会保留' });
+        const raw = (e && e.errMsg) || '';
+        if (this._attached && !/cancel/i.test(raw)) {
+          const msg = /privacy/i.test(raw)
+            ? '请先同意隐私保护指引后再上传图片'
+            : /auth deny|authorize/i.test(raw)
+              ? '请先允许访问相册或相机后再上传图片'
+              : (e && e.message) || '图片未上传完成，请重试；已上传的图片会保留';
+          this.setData({ error: msg });
+        }
       } finally {
         if (this._attached) { this.setData({ busy: false, progress: '' }); this.triggerEvent('busy', { busy: false }); this.triggerEvent('change'); }
       }

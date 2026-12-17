@@ -21,7 +21,7 @@ function createChatViewport(page, platform) {
       width = nextWidth;
       const safeBottom = info.safeArea ? Math.max(0, info.screenHeight - info.safeArea.bottom) : 0;
       const inset = keyboardInset(fullHeight, height, keyboardHeight);
-      const patch = { recommendationMaxHeight: Math.min(248, Math.floor((height - inset) / 3)), keyboardOpen: keyboardHeight > 0, keyboardInset: inset, safeBottom };
+      const patch = { keyboardOpen: keyboardHeight > 0, keyboardInset: inset, safeBottom };
       const capsule = platform.getMenuButtonBoundingClientRect();
       if (capsule.bottom > 0) patch.navTop = capsule.bottom + 10;
       page.setData(patch);

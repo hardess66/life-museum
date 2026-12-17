@@ -43,8 +43,6 @@ module.exports = function chatPage() {
         archivedHistory: [],
         showArchivedHistory: false,
         canCleanDrafts: false,
-        attachTrayOpen: false,
-        attachBusy: false,
         attachments: [],
         earlyStopPrompt: false,
         syncToFamilyChecked: false,
@@ -163,7 +161,6 @@ module.exports = function chatPage() {
         this._followTail = !animateFirst;
         this.setData({
           sidebarOpen: false,
-          attachTrayOpen: false,
           earlyStopPrompt: false,
           syncToFamilyChecked: false,
           celebrate: false,
@@ -191,6 +188,7 @@ module.exports = function chatPage() {
         if (!row || !this.data.emptyChat) return;
         try {
           haptics.tap();
+          this.dismissKeyboard();
           const id = row.kind === 'resume' ? row.id : this._repo.createGuidedRecord(null, null, row).id;
           this.switchRecord(id, row.kind !== 'resume');
         } catch (err) { this.setData({ error: err.message }); }
@@ -398,6 +396,11 @@ module.exports = function chatPage() {
         this.setData({ inputFocus: true });
         if (event.detail && event.detail.height > 0) this.keyboardChanged(event);
       },
+      dismissKeyboard() {
+        if (!this.data.keyboardOpen && !this.data.inputFocus) return;
+        if (typeof wx !== 'undefined' && wx.hideKeyboard) wx.hideKeyboard();
+        this.setData({ inputFocus: false });
+      },
       onResize() {
         this.refreshViewport();
       },
@@ -578,6 +581,7 @@ module.exports = function chatPage() {
           hasDraft: !!e.detail.value.trim(),
           voiceDraftCount: this._draftSources.length,
           voiceHint: '',
+          error: '',
           saveState: '正在保存…'
         });
         this._draftDirty = true;
@@ -688,7 +692,7 @@ module.exports = function chatPage() {
           return;
         }
         if (!hasTimeCue(record) && !this.data.earlyStopPrompt) {
-          this.setData({ earlyStopPrompt: true, attachTrayOpen: false, notice: '' });
+          this.setData({ earlyStopPrompt: true, notice: '' });
           this.scrollLatest();
           return;
         }
@@ -871,88 +875,19 @@ module.exports = function chatPage() {
         if (!this.data.voiceBusy && !this.data.photoBusy && this.flushDraft())
           openPage(this, { url: '/pages/notifications/index' });
       },
-      toggleAttachTray() {
-        if (this.cardBlocked() || this.data.attachBusy) return;
-        haptics.tap();
-        const next = !this.data.attachTrayOpen;
-        if (next) wx.hideKeyboard();
-        this.setData({ attachTrayOpen: next, inputFocus: false });
-      },
       addPhoto() {
-        this.setData({ attachTrayOpen: false });
         if (this.cardBlocked()) return;
-        if (this.data.preview && !this.data.preview.confirmed && this.data.preview.candidates.length) return this.targetSegment('photo');
-        if (!this.data.voiceBusy && !this.data.asking && !this.data.extracting && this.flushDraft()) {
-          this.setData({ inputFocus: false });
-          wx.hideKeyboard();
-          this.selectComponent('#chat-photos').choose();
-        }
-      },
-      async pickAttachment(e) {
-        const kind = e.currentTarget.dataset.kind;
-        this.setData({ attachTrayOpen: false });
-        if (kind === 'photo') return this.addPhoto();
-        if (this.cardBlocked() || this.data.attachBusy || !this._id || !this.flushDraft()) return;
-        if ((this.data.attachments || []).length >= 6) {
-          this.setData({ error: '每段记录最多添加 6 个附件' });
+        if (this.data.photoCount >= 4) {
+          wx.showToast({ title: '每段回忆最多上传 4 张图片', icon: 'none' });
           return;
         }
-        this.setData({ attachBusy: true, error: '' });
-        try {
-          let tempFilePath = '', fileName = '', size = 0, duration = 0;
-          if (kind === 'video') {
-            const res = await new Promise((resolve, reject) =>
-              wx.chooseMedia({ count: 1, mediaType: ['video'], maxDuration: 60, sourceType: ['album', 'camera'], success: resolve, fail: reject })
-            );
-            const file = res.tempFiles && res.tempFiles[0];
-            if (!file) return;
-            if (file.size > 30 * 1024 * 1024) throw new Error('视频大小不能超过 30MB');
-            tempFilePath = file.tempFilePath;
-            fileName = '视频片段.mp4';
-            size = file.size || 0;
-            duration = Math.round((file.duration || 0) * 1000);
-          } else {
-            const ext = kind === 'audio' ? ['mp3', 'm4a', 'wav'] : ['pdf', 'doc', 'docx', 'txt', 'md'];
-            const res = await new Promise((resolve, reject) =>
-              wx.chooseMessageFile({ count: 1, type: 'file', extension: ext, success: resolve, fail: reject })
-            );
-            const file = res.tempFiles && res.tempFiles[0];
-            if (!file) return;
-            const max = kind === 'audio' ? 10 * 1024 * 1024 : 15 * 1024 * 1024;
-            if (file.size > max) throw new Error(kind === 'audio' ? '音频不能超过 10MB' : '文档不能超过 15MB');
-            tempFilePath = file.path;
-            fileName = file.name || (kind === 'audio' ? '音频附件.mp3' : '文档附件');
-            size = file.size || 0;
-          }
-          await this._repo.sync();
-          const cloud = require('./cloudClient');
-          const asset = await cloud.call('reserveAsset', {
-            personId: this._personId,
-            uploadId: uid(kind),
-            kind,
-            fileName
-          });
-          const ticket = await cloud.call('assetUploadTicket', { assetId: asset.id });
-          const uploaded = await require('./cloudUpload').upload(ticket, tempFilePath);
-          const ready = await cloud.call('finalizeAsset', { assetId: asset.id, fileID: uploaded.fileID });
-          this._repo.attachAttachment(this._id, {
-            assetId: ready.id,
-            fileID: ready.fileID,
-            kind,
-            name: fileName,
-            size,
-            duration
-          });
-          await this._repo.sync();
-          if (this._active) {
-            this.reload();
-            this.scrollLatest();
-            wx.showToast({ title: '附件已添加', icon: 'success' });
-          }
-        } catch (err) {
-          if (this._active && !/cancel/i.test(err.errMsg || '')) this.setData({ error: err.message || '附件上传失败，请重试' });
-        } finally {
-          if (this._active) this.setData({ attachBusy: false });
+        if (this.data.preview && !this.data.preview.confirmed && this.data.preview.candidates.length) return this.targetSegment('photo');
+        if (!this.data.voiceBusy && !this.data.asking && !this.data.extracting && this.flushDraft()) {
+          haptics.tap();
+          this.setData({ inputFocus: false, error: '' });
+          if (typeof wx !== 'undefined' && wx.hideKeyboard) wx.hideKeyboard();
+          const photos = this.selectComponent('#chat-photos');
+          if (photos) photos.choose();
         }
       },
       async openAttachment(e) {
