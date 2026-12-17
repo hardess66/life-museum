@@ -1,10 +1,22 @@
 <view class="page writing-page" style="{{readingStyle}}">
   <view wx:if="{{person}}" class="context">{{person.name}}的往事</view>
   <view class="row between"><view class="heading">从一句话开始</view><button class="font-switch" bindtap="chooseReadingSize">字号 Aa</button></view>
-  <view class="editor section"><input class="title-input" value="{{title}}" maxlength="100" data-field="title" bindinput="edit" placeholder="给这段往事起个名字（选填）" placeholder-style="color:#8a9097" adjust-position="{{true}}" cursor-spacing="32" /><textarea class="story {{large ? 'large' : ''}}" value="{{text}}" maxlength="10000" auto-height cursor-spacing="80" show-confirm-bar="{{false}}" data-field="text" bindinput="edit" placeholder="从你最想说的那一句开始……" placeholder-style="color:#8a9097" adjust-position="{{true}}" disable-default-padding="{{true}}" /><view class="editor-meta"><text>{{saveState}}</text><text>{{count}} 字</text></view></view>
+  <view class="editor section">
+    <input class="title-input" value="{{title}}" maxlength="100" data-field="title" bindinput="edit" placeholder="标题（可不填，整理时自动起名）" placeholder-style="color:#7a848e" adjust-position="{{true}}" cursor-spacing="32" />
+    <textarea class="story {{large ? 'large' : ''}}" value="{{text}}" maxlength="10000" auto-height cursor-spacing="80" show-confirm-bar="{{false}}" data-field="text" bindinput="edit" placeholder="从你最想说的那一句开始……" placeholder-style="color:#7a848e" adjust-position="{{true}}" disable-default-padding="{{true}}" />
+    <view class="editor-meta"><text>{{saveState}}</text><text>{{count}} 字</text></view>
+  </view>
   <view wx:if="{{error}}" class="error">{{error}}<button wx:if="{{!record}}" bindtap="retryInit">重新打开</button></view>
-  <view class="actions"><button bindtap="save" disabled="{{!record}}">保存到本机</button><button class="primary" bindtap="extract" loading="{{extracting}}" disabled="{{extracting || !record || !count}}">{{extracting ? '正在整理…' : '整理成故事'}}</button></view>
 
-  <button wx:if="{{canManualOrganize}}" class="secondary section" bindtap="manualOrganize">自己整理这段故事</button>
-  <button wx:if="{{record}}" class="text-action" bindtap="detail">查看原文与整理记录 ›</button>
+  <!-- Single unmistakable primary CTA -->
+  <button class="primary section" bindtap="extract" loading="{{extracting}}" disabled="{{extracting || !record || !count}}">{{extracting ? '正在整理成故事…' : '整理成故事'}}</button>
+
+  <!-- Low-key secondary links (no 4 competing buttons) -->
+  <view class="quiet-links">
+    <text class="quiet-link" bindtap="save">暂存草稿</text>
+    <text wx:if="{{canManualOrganize}}" class="quiet-sep">·</text>
+    <text wx:if="{{canManualOrganize}}" class="quiet-link" bindtap="manualOrganize">手工整理</text>
+    <text wx:if="{{record}}" class="quiet-sep">·</text>
+    <text wx:if="{{record}}" class="quiet-link" bindtap="detail">查看原件</text>
+  </view>
 </view>

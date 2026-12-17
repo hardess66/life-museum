@@ -64,4 +64,7 @@ input{height:52px}textarea{line-height:1.8;min-height:144px}
 .ui-icon{display:inline-block;width:24px;height:24px;flex-shrink:0;vertical-align:middle;pointer-events:none}.ui-icon.small-icon{width:20px;height:20px}.ui-icon.large-icon{width:32px;height:32px}button[disabled] .ui-icon{opacity:.45}
 .page .home-link{display:flex;align-items:center;gap:6px;background:transparent;border:0;padding:4px 0;min-height:44px;width:auto;margin:0 0 12px;text-align:left;color:var(--muted);font-size:var(--control-size)}
 .back-icon{width:16px;height:16px;transform:rotate(180deg);opacity:.65}.inline-icon{width:18px;height:18px;vertical-align:middle;flex-shrink:0}
+.quiet-links{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:10px;padding:12px 0 8px}
+.quiet-link{font-size:var(--caption-size);color:var(--muted);padding:6px 4px}
+.quiet-sep{font-size:var(--caption-size);color:var(--strong-line)}
 @media(prefers-reduced-motion:reduce){button{transition:none}.pressed,button.button-hover{transform:none}.recording{animation:none!important}}

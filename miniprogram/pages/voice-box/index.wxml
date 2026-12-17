@@ -3,23 +3,48 @@
   <view class="heading">留声匣</view>
   <view wx:if="{{error}}" class="error">{{error}}</view>
 
-  <view wx:if="{{canRecord}}" class="card">
-    <view class="subheading">录一段声音珍藏</view>
-    <text class="label">声音分类</text>
-    <picker range="{{categories}}" value="{{categoryIndex}}" bindchange="chooseCategory">
-      <view class="picker-box">{{categories[categoryIndex]}}</view>
-    </picker>
-    <text class="label">声音标题</text>
-    <input value="{{title}}" maxlength="40" data-field="title" bindinput="input" placeholder="如：奶奶的乡音叮嘱 / 宝宝第一次叫妈妈"/>
-    <text class="label">备注（选填）</text>
-    <input value="{{note}}" maxlength="200" data-field="note" bindinput="input" placeholder="记录当时的场景"/>
-    <view class="actions">
-      <button class="{{recording ? 'danger' : 'secondary'}}" bindtap="toggleRecord" disabled="{{busy}}">
-        {{recording ? '结束录音 · ' + seconds + ' 秒' : tempAudioPath ? '重新录制' : '开始录音'}}
+  <!-- Action-first big voice recorder (zero inputs before recording!) -->
+  <view wx:if="{{canRecord}}" class="card record-stage">
+    <block wx:if="{{!tempAudioPath}}">
+      <button class="big-mic-btn {{recording ? 'is-recording' : ''}}" bindtap="toggleRecord" disabled="{{busy}}" hover-class="pressed">
+        <image class="big-mic-icon" src="/assets/ui/{{recording ? 'stop-white' : 'mic-white'}}.png" mode="aspectFit" aria-hidden="true" />
       </button>
-      <button class="primary" bindtap="saveCapsule" loading="{{busy}}" disabled="{{busy || recording || !tempAudioPath}}">存入留声匣</button>
-    </view>
-    <view wx:if="{{tempAudioPath && !recording}}" class="muted small">已录好一段声音，填写标题后即可保存。</view>
+      <view class="record-status">{{recording ? '正在录音 · ' + seconds + ' 秒' : '点一下，录一段声音'}}</view>
+      <view class="muted small">{{recording ? '说完再点一下结束' : '乡音寄语、婴儿奶音、祝福都能原样珍藏'}}</view>
+    </block>
+
+    <block wx:else>
+      <view class="recorded-badge">
+        <image class="badge-icon" src="/assets/ui/success-blue.png" mode="aspectFit" aria-hidden="true" />
+        <text>已录好一段声音（{{seconds > 0 ? seconds : 1}} 秒）</text>
+      </view>
+
+      <view class="chip-label">选个标签（可跳过直接存）</view>
+      <view class="pill-choice-grid">
+        <button
+          wx:for="{{categories}}"
+          wx:key="*this"
+          class="choice-pill {{categoryIndex === index ? 'active' : ''}}"
+          data-index="{{index}}"
+          bindtap="chooseCategoryChip"
+        >{{item}}</button>
+      </view>
+
+      <button class="fold-toggle" bindtap="toggleMoreFields">
+        <text>{{showMoreFields ? '收起名称与备注' : '改个名字或加一句备注（选填）'}}</text>
+        <image class="fold-caret {{showMoreFields ? 'open' : ''}}" src="/assets/ui/chevron-muted.png" mode="aspectFit" aria-hidden="true" />
+      </button>
+
+      <block wx:if="{{showMoreFields}}">
+        <input class="field-input" value="{{title}}" maxlength="40" data-field="title" bindinput="input" placeholder="如：奶奶的乡音叮嘱（留空自动命名）"/>
+        <input class="field-input" value="{{note}}" maxlength="200" data-field="note" bindinput="input" placeholder="记一句当时的场景（选填）"/>
+      </block>
+
+      <view class="actions">
+        <button class="secondary" bindtap="rerecord" disabled="{{busy}}">重录</button>
+        <button class="primary" bindtap="saveCapsule" loading="{{busy}}" disabled="{{busy}}">存入留声匣</button>
+      </view>
+    </block>
   </view>
 
   <view wx:if="{{loading}}" class="muted small">正在读取留声匣…</view>

@@ -1,1 +1,18 @@
-.card picker,.card input{box-sizing:border-box;min-height:44px;padding:12px;background:var(--wash);margin:8px 0;border-radius:var(--radius)}.card button{min-height:44px;margin-top:8px}.code{letter-spacing:0.15em;font-size:var(--hero-size)}.qr{width:240px;height:240px;max-width:100%}.preview-box{margin-top:12px;padding:14px;background:var(--surface);border:1px solid var(--line);border-radius:12px}.shared-children-box{margin-top:12px;padding:12px;border-radius:12px;background:var(--bg);border:1px solid var(--line)}
+.accordion-card{padding:10px 16px}
+.page .accordion-head{display:flex;align-items:center;gap:10px;width:100%;min-height:54px;padding:6px 0;border:0;background:transparent;text-align:left}
+.acc-title{font-size:var(--body-size);font-weight:600;color:var(--ink);line-height:1.35}
+.acc-sub{font-size:var(--caption-size);color:var(--muted);margin-top:2px;line-height:1.4}
+.acc-badge{min-width:22px;height:22px;padding:0 6px;border-radius:999px;background:var(--accent);color:#fff;font-size:12px;font-weight:600;line-height:22px;text-align:center;flex-shrink:0}
+.acc-caret{width:15px;height:15px;opacity:.5;flex-shrink:0;transition:transform .2s ease}
+.acc-caret.open{transform:rotate(90deg)}
+.accordion-body{padding-top:12px;margin-top:8px;border-top:1px solid var(--line)}
+
+.sub-card{padding:12px;border-radius:12px;background:var(--bg);border:1px solid var(--line);margin-bottom:12px}
+.sub-card:last-child{margin-bottom:0}
+.card picker,.card input{box-sizing:border-box;min-height:44px;padding:12px;background:var(--surface);border:1px solid var(--line);margin:8px 0;border-radius:12px;font-size:var(--control-size)}
+.accordion-body button{min-height:44px;margin-top:8px}
+.code-display{text-align:center;padding:12px 0}
+.code{letter-spacing:.18em;font-size:var(--display-size);font-weight:600;color:var(--accent)}
+.qr{display:block;width:220px;height:220px;max-width:100%;margin:8px auto}
+.preview-box{margin-top:12px;padding:14px;background:var(--surface);border:1px solid var(--line);border-radius:12px}
+.shared-children-box{margin-top:12px;padding:12px;border-radius:12px;background:var(--surface);border:1px solid var(--line)}

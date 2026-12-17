@@ -56,14 +56,15 @@
       <button class="primary moment-add-btn" bindtap="toggleMomentForm">{{showMomentForm ? '收起' : '记一条印象'}}</button>
     </view>
     <view wx:if="{{showMomentForm}}" class="card moment-form">
-      <text class="label">记录人身份（选填）</text>
-      <input value="{{momentRole}}" maxlength="20" data-field="momentRole" bindinput="inputMoment" placeholder="如：女儿、孙子、老伴、老同事"/>
-      <text class="label">印象标签</text>
+      <textarea class="moment-textarea" value="{{momentContent}}" maxlength="500" data-field="momentContent" bindinput="inputMoment" placeholder="写下最难忘的一个瞬间、习惯或小事…"/>
       <view class="mood-row">
         <button wx:for="{{moodTags}}" wx:key="*this" class="filter-chip {{momentMood === item ? 'active' : ''}}" data-mood="{{item}}" bindtap="pickMood">{{item}}</button>
       </view>
-      <text class="label">深刻瞬间</text>
-      <textarea value="{{momentContent}}" maxlength="500" data-field="momentContent" bindinput="inputMoment" placeholder="无需填日期，写下最难忘的一个瞬间或小习惯"/>
+      <view class="moment-role-bar">
+        <text class="muted small">署名：{{momentRole || defaultMomentRole || '家人'}}</text>
+        <text class="role-edit-link" bindtap="toggleRoleEdit">{{editingMomentRole ? '收起' : '修改署名'}}</text>
+      </view>
+      <input wx:if="{{editingMomentRole}}" class="role-input" value="{{momentRole}}" maxlength="20" data-field="momentRole" bindinput="inputMoment" placeholder="如：女儿、孙子、老伴、老同事"/>
       <button class="primary section" bindtap="saveMoment" loading="{{momentBusy}}" disabled="{{momentBusy}}">贴上印象墙</button>
     </view>
     <view wx:if="{{momentsLoading && !moments.length}}" class="muted small">正在读取温暖瞬间…</view>

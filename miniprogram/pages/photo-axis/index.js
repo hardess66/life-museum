@@ -16,8 +16,17 @@ Page(readablePage({
     playing: false,
     compareLeft: 0,
     compareRight: 1,
+    compareSlot: 'compareLeft',
     splitPercent: 50,
     aligning: false,
+    showSliders: false,
+    quickStages: [
+      { label: '幼年', midAge: 8 },
+      { label: '青年', midAge: 24 },
+      { label: '中年', midAge: 46 },
+      { label: '晚年', midAge: 68 }
+    ],
+    selectedQuickStage: '',
     editEyeX: 50,
     editEyeY: 36,
     editScale: 100,
@@ -51,6 +60,7 @@ Page(readablePage({
     try {
       await repo.sync().catch(() => {});
       const state = repo.read();
+      this._birthYear = (state.person && state.person.birthYear) || null;
       const metaRes = await cloud.call('getPortraitMeta', { personId: this._personId }).catch(() => ({ meta: {} }));
       const axis = buildPhotoAxis(state, metaRes.meta || {});
       const enriched = await Promise.all(
@@ -115,6 +125,13 @@ Page(readablePage({
   pickCompare(e) {
     this.setData({ [e.currentTarget.dataset.side]: Number(e.detail.value) });
   },
+  setCompareSlot(e) {
+    this.setData({ compareSlot: e.currentTarget.dataset.slot });
+  },
+  pickCompareThumb(e) {
+    const idx = Number(e.currentTarget.dataset.index);
+    this.setData({ [this.data.compareSlot]: idx });
+  },
   syncAlignFields(index) {
     const item = this.data.items[index];
     if (!item) return;
@@ -122,12 +139,23 @@ Page(readablePage({
       editEyeX: Math.round(item.focus.eyeX * 100),
       editEyeY: Math.round(item.focus.eyeY * 100),
       editScale: Math.round(item.focus.scale * 100),
-      editYear: item.year ? String(item.year) : ''
+      editYear: item.year ? String(item.year) : '',
+      selectedQuickStage: item.stage || ''
     });
   },
   toggleAlign() {
     this.stopPlayback();
-    this.setData({ aligning: !this.data.aligning });
+    this.setData({ aligning: !this.data.aligning, showSliders: false });
+  },
+  toggleSliders() {
+    this.setData({ showSliders: !this.data.showSliders });
+  },
+  pickQuickStage(e) {
+    const { label, age } = e.currentTarget.dataset;
+    const nowYear = new Date().getFullYear();
+    const baseYear = this._birthYear || nowYear - 60;
+    const estYear = Math.min(nowYear, Math.max(1900, baseYear + Number(age || 25)));
+    this.setData({ selectedQuickStage: label, editYear: String(estYear) });
   },
   changeAlign(e) {
     const field = e.currentTarget.dataset.field;

@@ -29,10 +29,15 @@
     <text class="label">你刚才讲的内容</text><textarea class="transcript" value="{{text}}" maxlength="10000" auto-height cursor-spacing="100" data-field="text" bindinput="edit" adjust-position="{{true}}" disable-default-padding="{{true}}" />
     <view class="row between note"><text>{{saveState}}</text><text>{{count}} 字</text></view>
     <view wx:if="{{extracting}}" class="organizing-status">正在整理你的讲述…<view>本次文字已保存到本机，请稍候。</view></view>
-    <view class="actions"><button bindtap="save" disabled="{{extracting}}">保存到本机</button><button class="primary" bindtap="extract" loading="{{extracting}}" disabled="{{extracting || transcribing || !count}}">{{extracting ? '正在整理…' : '整理成故事'}}</button></view>
+    <button class="primary section" bindtap="extract" loading="{{extracting}}" disabled="{{extracting || transcribing || !count}}">{{extracting ? '正在整理成故事…' : '整理成故事'}}</button>
   </block>
-  <button wx:if="{{canManualOrganize}}" class="secondary section" bindtap="manualOrganize">自己整理这段故事</button>
-  <button wx:if="{{record}}" class="record-detail-link" bindtap="detail" disabled="{{recording || starting || authorizing || savingAudio || transcribing || extracting}}">查看原声与文字记录 ›</button>
+  <view class="quiet-links">
+    <text wx:if="{{record && record.originalTranscript !== null}}" class="quiet-link" bindtap="save">暂存草稿</text>
+    <text wx:if="{{record && record.originalTranscript !== null && canManualOrganize}}" class="quiet-sep">·</text>
+    <text wx:if="{{canManualOrganize}}" class="quiet-link" bindtap="manualOrganize">手工整理</text>
+    <text wx:if="{{record && (canManualOrganize || record.originalTranscript !== null)}}" class="quiet-sep">·</text>
+    <text wx:if="{{record}}" class="quiet-link" bindtap="detail">查看原声记录</text>
+  </view>
 
   <view wx:if="{{showPrivacy}}" class="privacy-mask"><view class="privacy-dialog"><view class="subheading">录下声音之前</view><view class="muted">我们将使用麦克风录制你主动讲述的故事，先保存在本机，联网后同步到私有云存储。仅在你主动点击转写或整理时，才将相应的录音或正文发送给千问处理。</view><view class="link" bindtap="contract">阅读{{privacyName}}</view><button id="voice-privacy-agree" open-type="agreePrivacyAuthorization" bindagreeprivacyauthorization="agreePrivacy" class="primary">同意并继续</button><button class="section" bindtap="rejectPrivacy">暂不录音</button></view></view>
   <delete-record wx:if="{{record && canManageMemory}}" record-id="{{record.id}}" disabled="{{recording || starting || savingAudio || transcribing || extracting || loadingAudio}}" bindbeforedelete="beforeDeleteRecord" binddeleted="recordDeleted" />

@@ -1,10 +1,31 @@
 .page .top-action-btn{width:auto;min-height:40px;padding:6px 14px;font-size:var(--caption-size)}
 .page .small-btn{width:auto;min-height:36px;padding:4px 12px;font-size:var(--caption-size)}
-.page .inline-btn{width:auto;min-height:52px;padding:0 16px;flex-shrink:0}
-.snapshot-row{gap:8px}
-.long-editor{min-height:260px}
-.reading-card{background:#fff}
+
+/* Step 1: 3-path mode chooser */
+.mode-chooser{display:flex;flex-direction:column;gap:12px}
+.page .mode-card{display:flex;align-items:center;gap:14px;width:100%;min-height:80px;padding:16px;border:1px solid var(--line);border-radius:16px;background:var(--surface);box-shadow:var(--shadow-card);text-align:left}
+.mode-icon-wrap{width:46px;height:46px;border-radius:14px;background:var(--accent-soft);display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.mode-text{flex:1;min-width:0}
+.mode-title{font-size:var(--body-size);font-weight:600;color:var(--ink);line-height:1.35}
+.mode-sub{font-size:var(--caption-size);color:var(--muted);margin-top:3px;line-height:1.4}
+.mode-arrow{width:16px;height:16px;opacity:.45;flex-shrink:0}
+
+/* Step 2: Clean focused editor */
+.step-head{margin-bottom:14px}
+.step-head .subheading{margin:0}
+.switch-link{font-size:var(--caption-size);color:var(--accent);font-weight:500}
+.ocr-more-btn{margin-bottom:12px}
+.clean-title-input{background:var(--bg);margin-bottom:12px;font-weight:600}
+.long-editor{min-height:240px;background:var(--bg)}
+.author-bar{display:flex;align-items:center;justify-content:space-between;margin-top:12px;padding:4px 2px}
+.author-input{margin-top:10px;background:var(--bg)}
+
+.invite-fold-card{padding:10px 16px}
+.page .invite-fold-head{display:flex;align-items:center;gap:8px;width:100%;min-height:44px;padding:4px 0;border:0;background:transparent;color:var(--ink);font-size:var(--control-size);text-align:left}
+.fold-caret{width:14px;height:14px;opacity:.55;transition:transform .2s ease}
+.fold-caret.open{transform:rotate(90deg)}
+
+.reading-card,.article-card{background:var(--surface)}
 .reading-head{margin:14px 0 8px}
 .source-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:12px}
-.article-card{background:#fff}
 .article-excerpt{margin-top:8px;font-size:var(--control-size);color:var(--muted);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}

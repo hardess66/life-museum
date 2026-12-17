@@ -1,4 +1,21 @@
-.picker-box{border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:#fff;margin-top:6px}
-.capsule-card{background:#fff}
+.record-stage{background:var(--surface);text-align:center;padding:24px 18px}
+.page .big-mic-btn{width:84px;height:84px;min-height:84px;margin:4px auto 14px;padding:0;border:0;border-radius:50%;background:var(--accent);display:flex;align-items:center;justify-content:center;box-shadow:0 8px 24px rgba(45,90,123,.26)}
+.page .big-mic-btn.is-recording{background:var(--danger);box-shadow:0 8px 24px rgba(176,74,68,.3)}
+.big-mic-icon{width:34px;height:34px}
+.record-status{font-size:var(--body-size);font-weight:600;color:var(--ink);margin-bottom:4px}
+
+.recorded-badge{display:inline-flex;align-items:center;gap:6px;padding:6px 14px;border-radius:999px;background:var(--accent-soft);color:var(--accent);font-size:var(--caption-size);font-weight:600;margin-bottom:14px}
+.badge-icon{width:18px;height:18px}
+.chip-label{text-align:left;font-size:var(--caption-size);color:var(--muted);margin-bottom:8px}
+.pill-choice-grid{display:flex;flex-wrap:wrap;gap:8px;text-align:left}
+.page .choice-pill{width:auto;min-height:38px;padding:6px 14px;border:1px solid var(--line);border-radius:999px;background:var(--bg);color:var(--ink);font-size:var(--caption-size);font-weight:500}
+.page .choice-pill.active{background:var(--accent);border-color:var(--accent);color:#fff}
+
+.page .fold-toggle{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:42px;margin-top:12px;padding:6px 2px;border:0;background:transparent;color:var(--muted);font-size:var(--caption-size);font-weight:500;text-align:left}
+.fold-caret{width:14px;height:14px;opacity:.6;transition:transform .2s ease}
+.fold-caret.open{transform:rotate(90deg)}
+.field-input{margin-top:8px;background:var(--bg);text-align:left}
+
+.capsule-card{background:var(--surface)}
 .capsule-foot{margin-top:12px}
 .page .play-btn{display:inline-flex;align-items:center;gap:6px;width:auto;min-height:40px;padding:6px 14px;font-size:var(--caption-size)}

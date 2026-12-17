@@ -2,9 +2,14 @@ const { readablePage } = require('../../services/reading');
 const account = require('../../services/account');
 const { phoneAuthorizationError } = require('../../services/phoneAuthorization');
 Page(readablePage({
-  data: { busy: false, error: '', returning: false, privacyReady: false, privacyChecking: false, privacyNeeded: false, showPrivacy: false, privacyName: '小程序隐私保护指引' },
+  data: { navTop: 64, busy: false, error: '', returning: false, privacyReady: false, privacyChecking: false, privacyNeeded: false, showPrivacy: false, privacyName: '小程序隐私保护指引' },
   onLoad(query) {
     this._comments = query && query.comments; this._storyShare = query && query.storyShare; this._join = query && query.join; this._manual = query && query.manual === '1'; this._reminder = query && query.reminder; this._invite = query && query.invite; this._memorialSubmit = query && query.memorialSubmit;
+    try {
+      const info = wx.getWindowInfo();
+      const capsule = wx.getMenuButtonBoundingClientRect();
+      this.setData({ navTop: (capsule && capsule.bottom ? capsule.bottom + 12 : (info && info.statusBarHeight ? info.statusBarHeight + 48 : 64)) });
+    } catch (ignored) {}
     const cached = wx.getStorageSync('life.session.v2');
     this.setData({ returning: !!(cached && cached.user && cached.user.phoneVerified) });
     if (!this.data.returning) this.checkPrivacy();
@@ -31,6 +36,7 @@ Page(readablePage({
     this.checkPrivacy();
   },
   closePrivacy() { this.setData({ showPrivacy: false }); },
+  blockTouch() {},
   phoneLogin(event) {
     const detail = event.detail || {}, code = detail.code;
     if (!code) {

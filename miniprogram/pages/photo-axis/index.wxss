@@ -22,4 +22,12 @@
 .compare-left-img{width:100vw;max-width:none}
 .compare-divider{position:absolute;top:0;bottom:0;width:2px;background:#fff;z-index:3;pointer-events:none}
 .compare-labels{position:absolute;left:10px;right:10px;bottom:10px;z-index:4;display:flex;justify-content:space-between;pointer-events:none}
-.picker-box{border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:#fff;margin-top:6px}
+.stage-pick-label{font-size:var(--caption-size);color:var(--muted);margin-bottom:10px}
+.stage-quick-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.page .stage-quick-btn{min-height:42px;padding:6px 4px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font-size:var(--caption-size);font-weight:500}
+.page .stage-quick-btn.active{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+.page .fold-toggle{width:100%;min-height:40px;margin-top:10px;padding:6px 2px;border:0;background:transparent;color:var(--accent);font-size:var(--caption-size);text-align:left}
+.compare-slot-tabs{display:flex;gap:8px;margin-top:8px}
+.page .slot-btn{flex:1;min-height:38px;padding:6px 10px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--muted);font-size:var(--caption-size)}
+.page .slot-btn.active{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+.picker-box{border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:var(--surface);margin-top:6px}

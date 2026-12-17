@@ -1,21 +1,38 @@
-<view class="page login-page" style="{{readingStyle}}">
-  <view class="login-brand"><view class="brand-mark">忆</view><view class="heading">人生博物馆</view><view class="login-greeting">今天，想聊点什么？</view></view>
+<view class="login-shell" style="{{readingStyle}}padding-top:{{navTop}}px;">
+  <!-- Soft gallery ambient glows (slate blue + warm champagne) -->
+  <view class="ambient-orb orb-top" aria-hidden="true"></view>
+  <view class="ambient-orb orb-bottom" aria-hidden="true"></view>
+
+  <!-- Center Brand Emblem & Identity -->
+  <view class="login-brand">
+    <image class="brand-logo" src="/assets/brand/logo-mark.png" mode="aspectFit" aria-hidden="true" />
+    <view class="brand-title">人生博物馆</view>
+    <view class="brand-rule" aria-hidden="true"></view>
+    <view class="brand-subtitle">人活的就是几个瞬间</view>
+  </view>
+
+  <!-- Bottom Action Dock -->
   <view class="login-actions">
-    <view wx:if="{{error}}" class="error">{{error}}</view>
-    <button wx:if="{{showJoin}}" bindtap="joinFamily">申请加入家庭</button>
-    <button wx:if="{{returning}}" class="wechat-login" bindtap="login" loading="{{busy}}" disabled="{{busy}}">微信一键登录</button>
-    <button wx:elif="{{!privacyReady || privacyNeeded}}" class="wechat-login" bindtap="preparePhone" loading="{{privacyChecking}}" disabled="{{privacyChecking || busy}}">微信一键登录</button>
-    <button wx:else class="wechat-login" open-type="getPhoneNumber" bindgetphonenumber="phoneLogin" loading="{{busy}}" disabled="{{busy || privacyChecking}}">微信一键登录</button>
+    <view wx:if="{{error}}" class="error login-error">{{error}}</view>
+
+    <button wx:if="{{returning}}" class="wechat-login" bindtap="login" loading="{{busy}}" disabled="{{busy}}" hover-class="btn-pressed">微信一键登录</button>
+    <button wx:elif="{{!privacyReady || privacyNeeded}}" class="wechat-login" bindtap="preparePhone" loading="{{privacyChecking}}" disabled="{{privacyChecking || busy}}" hover-class="btn-pressed">微信一键登录</button>
+    <button wx:else class="wechat-login" open-type="getPhoneNumber" bindgetphonenumber="phoneLogin" loading="{{busy}}" disabled="{{busy || privacyChecking}}" hover-class="btn-pressed">微信一键登录</button>
+
+    <button wx:if="{{showJoin}}" class="join-secondary" bindtap="joinFamily" hover-class="pressed">申请加入已有家庭</button>
+
     <view wx:if="{{!returning}}" class="login-consent">授权微信手机号以完成登录</view>
     <button class="privacy-link" bindtap="privacy">隐私保护指引</button>
   </view>
-  <view wx:if="{{showPrivacy}}" class="login-privacy-mask">
+
+  <!-- Privacy Consent Modal -->
+  <view wx:if="{{showPrivacy}}" class="login-privacy-mask" catchtouchmove="blockTouch">
     <view class="login-privacy-dialog" role="dialog" aria-modal="true" aria-label="隐私保护指引">
       <view class="subheading">隐私保护指引</view>
-      <view class="privacy-purpose">登录将使用你授权的微信手机号。</view>
-      <button class="privacy-contract" bindtap="privacy">阅读{{privacyName}}</button>
+      <view class="privacy-purpose">登录将使用你授权的微信手机号，用于识别本人身份并保护家族私密记忆。</view>
+      <button class="privacy-contract" bindtap="privacy">阅读《{{privacyName}}》 ›</button>
       <view wx:if="{{error}}" class="error">{{error}}</view>
-      <button id="login-privacy-agree" class="wechat-login" open-type="agreePrivacyAuthorization" bindagreeprivacyauthorization="agreePrivacy">同意</button>
+      <button id="login-privacy-agree" class="wechat-login" open-type="agreePrivacyAuthorization" bindagreeprivacyauthorization="agreePrivacy" hover-class="btn-pressed">同意并继续</button>
       <button class="privacy-link" bindtap="closePrivacy">暂不同意</button>
     </view>
   </view>

@@ -2,10 +2,11 @@
   <view class="eyebrow">{{personName}}</view>
   <view class="row between">
     <view class="heading">纪念文集</view>
-    <button wx:if="{{canWrite}}" class="primary top-action-btn" bindtap="toggleEditor">{{showEditor ? '返回列表' : '写纪念长文'}}</button>
+    <button wx:if="{{canWrite}}" class="{{showEditor ? 'secondary' : 'primary'}} top-action-btn" bindtap="toggleEditor">{{showEditor ? '返回文集' : '添加文章'}}</button>
   </view>
   <view wx:if="{{error}}" class="error">{{error}}</view>
 
+  <!-- Reading mode -->
   <block wx:if="{{reading}}">
     <view class="card reading-card">
       <view class="row between">
@@ -23,26 +24,75 @@
     </view>
   </block>
 
+  <!-- Wizard Mode (Plan 3: choose 1 of 3 clean entry paths, never mix 6 boxes together) -->
   <block wx:elif="{{showEditor}}">
-    <view class="card">
-      <text class="label">链接永久快照（选填）</text>
-      <view class="row snapshot-row">
-        <input class="grow" value="{{snapshotUrl}}" data-field="snapshotUrl" bindinput="input" placeholder="粘贴公众号推文或百科链接"/>
-        <button class="secondary inline-btn" bindtap="fetchSnapshot" disabled="{{busy}}">抓取</button>
+    <!-- Step 1: Choose method -->
+    <view wx:if="{{!createMode}}" class="mode-chooser">
+      <view class="subheading">选择添加方式</view>
+      <button class="mode-card" data-mode="ocr" bindtap="pickCreateMode" disabled="{{busy}}" hover-class="pressed">
+        <view class="mode-icon-wrap"><image class="ui-icon" src="/assets/ui/photo-blue.png" mode="aspectFit" aria-hidden="true" /></view>
+        <view class="mode-text">
+          <view class="mode-title">拍纸质手稿识别文字</view>
+          <view class="mode-sub">拍下悼词、家书或剪报，自动识别成文字</view>
+        </view>
+        <image class="mode-arrow" src="/assets/ui/chevron-muted.png" mode="aspectFit" aria-hidden="true" />
+      </button>
+
+      <button class="mode-card" data-mode="link" bindtap="pickCreateMode" disabled="{{busy}}" hover-class="pressed">
+        <view class="mode-icon-wrap"><image class="ui-icon" src="/assets/ui/attachment-blue.png" mode="aspectFit" aria-hidden="true" /></view>
+        <view class="mode-text">
+          <view class="mode-title">收微信推文或百科文章</view>
+          <view class="mode-sub">粘贴链接自动永久保存，防止以后失效</view>
+        </view>
+        <image class="mode-arrow" src="/assets/ui/chevron-muted.png" mode="aspectFit" aria-hidden="true" />
+      </button>
+
+      <button class="mode-card" data-mode="write" bindtap="pickCreateMode" disabled="{{busy}}" hover-class="pressed">
+        <view class="mode-icon-wrap"><image class="ui-icon" src="/assets/ui/edit-blue.png" mode="aspectFit" aria-hidden="true" /></view>
+        <view class="mode-text">
+          <view class="mode-title">直接写一段或粘贴长文</view>
+          <view class="mode-sub">原样保留排版，不做 AI 压缩改写</view>
+        </view>
+        <image class="mode-arrow" src="/assets/ui/chevron-muted.png" mode="aspectFit" aria-hidden="true" />
+      </button>
+    </view>
+
+    <!-- Step 2A: Link fetch first -->
+    <view wx:elif="{{createMode === 'link' && !content}}" class="card">
+      <view class="row between step-head">
+        <text class="subheading">粘贴文章链接</text>
+        <text class="switch-link" bindtap="resetCreateMode">换种方式</text>
       </view>
-      <button class="secondary section" bindtap="ocrManuscript" disabled="{{busy}}">手稿拍照识别文字（OCR）</button>
-      <text class="label">标题</text>
-      <input value="{{title}}" maxlength="80" data-field="title" bindinput="input" placeholder="悼词、纪念文章或传记标题"/>
-      <text class="label">原作者署名</text>
-      <input value="{{authorName}}" maxlength="40" data-field="authorName" bindinput="input" placeholder="支持非家族成员署名"/>
-      <text class="label">作者身份 / 关系（选填）</text>
-      <input value="{{authorRelation}}" maxlength="30" data-field="authorRelation" bindinput="input" placeholder="如：老同事、挚友、学生、女儿"/>
-      <text class="label">正文（原样保留排版）</text>
-      <textarea class="long-editor" value="{{content}}" maxlength="30000" data-field="content" bindinput="input" placeholder="可粘贴数千字长文，不经 AI 压缩改写"/>
+      <input value="{{snapshotUrl}}" data-field="snapshotUrl" bindinput="input" placeholder="粘贴公众号推文或百科链接"/>
+      <button class="primary section" bindtap="fetchSnapshot" loading="{{busy}}" disabled="{{busy}}">读取并预览文章</button>
+    </view>
+
+    <!-- Step 2B: Minimalist review / write card -->
+    <view wx:else class="card">
+      <view class="row between step-head">
+        <text class="subheading">{{createMode === 'ocr' ? '核对手稿文字' : createMode === 'link' ? '确认文章内容' : '写纪念文章'}}</text>
+        <text class="switch-link" bindtap="resetCreateMode">换种方式</text>
+      </view>
+      <button wx:if="{{createMode === 'ocr'}}" class="secondary ocr-more-btn" bindtap="ocrManuscript" loading="{{busy}}" disabled="{{busy}}">继续拍下一页手稿</button>
+
+      <input class="clean-title-input" value="{{title}}" maxlength="80" data-field="title" bindinput="input" placeholder="文章标题（留空按正文开头生成）"/>
+      <textarea class="long-editor" value="{{content}}" maxlength="30000" data-field="content" bindinput="input" placeholder="在这里写下或核对正文内容…"/>
+
+      <view class="author-bar">
+        <text class="muted small">署名：{{authorName || defaultAuthorName || '家人'}}{{authorRelation ? '（' + authorRelation + '）' : ''}}</text>
+        <text class="switch-link" bindtap="toggleAuthorFields">{{showAuthorFields ? '收起' : '修改署名'}}</text>
+      </view>
+
+      <block wx:if="{{showAuthorFields}}">
+        <input class="author-input" value="{{authorName}}" maxlength="40" data-field="authorName" bindinput="input" placeholder="原作者署名（支持非家族成员）"/>
+        <input class="author-input" value="{{authorRelation}}" maxlength="30" data-field="authorRelation" bindinput="input" placeholder="与TA的关系（如：老同事、挚友、女儿）"/>
+      </block>
+
       <button class="primary section" bindtap="saveMemorial" loading="{{busy}}" disabled="{{busy}}">保存收入文集</button>
     </view>
   </block>
 
+  <!-- List mode -->
   <block wx:else>
     <view wx:if="{{pending.length}}" class="card">
       <view class="subheading">待审核投稿（{{pending.length}}）</view>
@@ -56,17 +106,24 @@
       </view>
     </view>
 
-    <view wx:if="{{canManage}}" class="card">
-      <view class="subheading">外姓亲友 / 老同事免入族征集</view>
-      <input value="{{inviteNote}}" maxlength="120" data-field="inviteNote" bindinput="input" placeholder="给投稿亲友的简短附言（选填）"/>
-      <button class="secondary section" bindtap="createGuestLink" disabled="{{busy}}">生成单次征集链接</button>
-      <button wx:if="{{guestInvite}}" class="primary section" open-type="share">转发给微信好友投稿</button>
-      <view wx:if="{{invites.length}}" class="muted small">当前有效征集链接：{{invites.length}} 条</view>
+    <!-- Folded guest contribution invite -->
+    <view wx:if="{{canManage}}" class="card invite-fold-card">
+      <button class="invite-fold-head" bindtap="toggleGuestBox">
+        <text class="grow">邀请亲友 / 老同事投稿（免入族）</text>
+        <text wx:if="{{invites.length}}" class="muted small">{{invites.length}} 条有效</text>
+        <image class="fold-caret {{showGuestBox ? 'open' : ''}}" src="/assets/ui/chevron-muted.png" mode="aspectFit" aria-hidden="true" />
+      </button>
+      <block wx:if="{{showGuestBox}}">
+        <input class="author-input" value="{{inviteNote}}" maxlength="120" data-field="inviteNote" bindinput="input" placeholder="给投稿亲友的附言（选填）"/>
+        <button class="secondary section" bindtap="createGuestLink" disabled="{{busy}}">生成单次征集链接</button>
+        <button wx:if="{{guestInvite}}" class="primary section" open-type="share">转发给微信好友投稿</button>
+      </block>
     </view>
 
     <view wx:if="{{loading}}" class="muted small">正在读取文集…</view>
     <view wx:elif="{{!memorials.length}}" class="empty">
       <view class="subheading">暂无纪念文章</view>
+      <button wx:if="{{canWrite}}" class="primary section" bindtap="toggleEditor">添加第一篇纪念文章</button>
     </view>
     <view wx:else>
       <view wx:for="{{memorials}}" wx:key="id" class="card article-card" data-id="{{item.id}}" bindtap="openReading">

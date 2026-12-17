@@ -1,137 +1,197 @@
 <view class="page" style="{{readingStyle}}">
+  <view class="eyebrow">家庭管理</view>
   <view class="heading">{{family.name || '家庭管理'}}</view>
   <view wx:if="{{error}}" class="error">{{error}}<button bindtap="load">重试</button></view>
+
   <block wx:if="{{management}}">
-    <view class="card section" wx:if="{{management.admin}}">
-      <view class="subheading">家庭码</view>
-      <view wx:if="{{management.code}}" class="code">{{management.code}}</view>
-      <view wx:if="{{management.code}}">{{expires}} 到期</view>
-      <button bindtap="code" disabled="{{busy}}">{{management.code ? '重置家庭码' : '生成家庭码'}}</button>
-      <button wx:if="{{management.code}}" bindtap="qr" disabled="{{busy}}">家庭二维码</button>
-      <image wx:if="{{qr}}" class="qr" src="{{qr}}" mode="aspectFit"/>
-      <button wx:if="{{management.code}}" data-mode="close" bindtap="code" disabled="{{busy}}">关闭家庭码</button>
-    </view>
-
-    <view wx:for="{{requests}}" wx:key="id" class="card section">
-      <view class="subheading">{{item.name}} 申请加入</view>
-      <view>{{item.relation}}</view>
-      <picker range="{{bindOptions}}" range-key="name" value="{{item.binding}}" data-index="{{index}}" data-key="binding" bindchange="requestPick"><view>绑定人物 · {{bindOptions[item.binding].name}}</view></picker>
-      <block wx:if="{{!item.binding}}">
-        <picker range="{{people}}" range-key="name" value="{{item.target}}" data-index="{{index}}" data-key="target" bindchange="requestPick"><view>关联家人 · {{people[item.target].name}}</view></picker>
-        <picker range="{{labels}}" value="{{item.label}}" data-index="{{index}}" data-key="label" bindchange="requestPick"><view>是这位家人的{{labels[item.label]}}</view></picker>
-      </block>
-      <button class="primary" data-index="{{index}}" data-mode="approve" bindtap="review" disabled="{{busy}}">通过</button>
-      <button data-index="{{index}}" data-mode="reject" bindtap="review" disabled="{{busy}}">拒绝</button>
-    </view>
-
-    <view class="card section">
-      <view class="subheading">管理员交接</view>
-      <block wx:if="{{management.handover}}">
-        <view>{{management.handover.mode === 'offer' ? '等待对方接受' : '成员正在申请接任'}}</view>
-        <button wx:if="{{management.handover.mode === 'offer' && management.handover.to === userId}}" data-mode="accept" bindtap="admin">接受移交</button>
-        <button wx:if="{{management.handover.mode === 'succeed' || management.admin || management.handover.to === userId}}" data-mode="cancel" bindtap="admin">{{management.handover.mode === 'succeed' ? '提出异议' : '取消交接'}}</button>
-      </block>
-      <block wx:elif="{{management.admin && users.length}}">
-        <picker range="{{users}}" range-key="name" value="{{transferIndex}}" data-key="transferIndex" bindchange="pick"><view>接任人 · {{users[transferIndex].name}}</view></picker>
-        <button bindtap="admin" data-mode="offer" disabled="{{busy}}">移交管理员</button>
-      </block>
-      <button wx:elif="{{!management.admin && ownerPerson}}" bindtap="admin" data-mode="succeed" disabled="{{busy}}">申请接任</button>
-      <view wx:else>暂无待处理交接</view>
-    </view>
-
-    <view class="card section">
-      <view class="subheading">联结伴侣关系网</view>
-      <view class="muted small">联图后以夫妻为中轴展示双方分支，两边仍各自独立管理家庭空间。</view>
-      <view wx:for="{{partnerLinks}}" wx:key="id" class="list-row">
-        <view class="item-title">{{item.otherFamilyName}} · {{item.status === 'active' ? '已联结' : '待对方确认'}}</view>
-        <view class="muted small">{{item.personAName}} ↔ {{item.personBName || '待指定配偶'}}</view>
-        <block wx:if="{{item.canRespond}}">
-          <picker range="{{people}}" range-key="name" value="{{respondPersonIndex}}" data-key="respondPersonIndex" bindchange="pick"><view>本家庭对应配偶 · {{people[respondPersonIndex].name}}</view></picker>
+    <!-- Section 1: Pending Join Requests (auto-expanded when requests exist) -->
+    <view wx:if="{{requests.length}}" class="card accordion-card">
+      <button class="accordion-head" data-panel="requests" bindtap="togglePanel">
+        <view class="grow">
+          <view class="acc-title">入家申请审核</view>
+          <view class="acc-sub">{{requests.length}} 位家人等待确认</view>
+        </view>
+        <text class="acc-badge">{{requests.length}}</text>
+        <image class="acc-caret {{openPanel === 'requests' ? 'open' : ''}}" src="/assets/ui/chevron-muted.png" mode="aspectFit" aria-hidden="true" />
+      </button>
+      <view wx:if="{{openPanel === 'requests'}}" class="accordion-body">
+        <view wx:for="{{requests}}" wx:key="id" class="sub-card">
+          <view class="item-title">{{item.name}} 申请加入</view>
+          <view class="muted small">{{item.relation || '未写关系说明'}}</view>
+          <picker range="{{bindOptions}}" range-key="name" value="{{item.binding}}" data-index="{{index}}" data-key="binding" bindchange="requestPick"><view>绑定已有档案：{{bindOptions[item.binding].name}} ▾</view></picker>
+          <block wx:if="{{!item.binding}}">
+            <picker range="{{people}}" range-key="name" value="{{item.target}}" data-index="{{index}}" data-key="target" bindchange="requestPick"><view>关联家人：{{people[item.target].name}} ▾</view></picker>
+            <picker range="{{labels}}" value="{{item.label}}" data-index="{{index}}" data-key="label" bindchange="requestPick"><view>是这位家人的：{{labels[item.label]}} ▾</view></picker>
+          </block>
           <view class="actions">
-            <button class="secondary" data-id="{{item.id}}" data-approve="0" bindtap="respondPartner" disabled="{{busy}}">拒绝</button>
-            <button class="primary" data-id="{{item.id}}" data-approve="1" bindtap="respondPartner" disabled="{{busy}}">同意联图</button>
+            <button data-index="{{index}}" data-mode="reject" bindtap="review" disabled="{{busy}}">拒绝</button>
+            <button class="primary" data-index="{{index}}" data-mode="approve" bindtap="review" disabled="{{busy}}">通过</button>
           </view>
-        </block>
-        <block wx:elif="{{item.status === 'active'}}">
-          <view class="actions">
-            <button class="primary" data-id="{{item.id}}" bindtap="openPartnerTree">查看伴侣联图</button>
-            <button wx:if="{{item.canManage}}" class="secondary" data-id="{{item.id}}" bindtap="unlinkPartner" disabled="{{busy}}">解除联结</button>
-          </view>
-          <view wx:if="{{item.canManage && item.peopleA.length && item.peopleB.length}}" class="shared-children-box">
-            <view class="small">共同子女去重核对（已配对 {{item.sharedChildViews.length}} 对）</view>
-            <view wx:for="{{item.sharedChildViews}}" wx:for-item="pair" wx:for-index="pidx" wx:key="childAId" class="row between">
-              <text class="muted small">{{pair.nameA}} ↔ {{pair.nameB}}</text>
-              <text class="danger small" data-link-id="{{item.id}}" data-pair-index="{{pidx}}" bindtap="removeSharedChild">取消配对</text>
+        </view>
+      </view>
+    </view>
+
+    <!-- Section 2: Family Code & QR -->
+    <view wx:if="{{management.admin}}" class="card accordion-card">
+      <button class="accordion-head" data-panel="code" bindtap="togglePanel">
+        <view class="grow">
+          <view class="acc-title">家庭码与二维码</view>
+          <view class="acc-sub">{{management.code ? '当前家庭码 ' + management.code + '（' + expires + '到期）' : '点击生成家庭码方便家人扫码加入'}}</view>
+        </view>
+        <image class="acc-caret {{openPanel === 'code' ? 'open' : ''}}" src="/assets/ui/chevron-muted.png" mode="aspectFit" aria-hidden="true" />
+      </button>
+      <view wx:if="{{openPanel === 'code'}}" class="accordion-body">
+        <view wx:if="{{management.code}}" class="code-display">
+          <view class="code">{{management.code}}</view>
+          <view class="muted small">{{expires}} 到期</view>
+        </view>
+        <image wx:if="{{qr}}" class="qr" src="{{qr}}" mode="aspectFit"/>
+        <button class="primary" bindtap="code" disabled="{{busy}}">{{management.code ? '重置家庭码' : '生成家庭码'}}</button>
+        <button wx:if="{{management.code}}" class="secondary" bindtap="qr" disabled="{{busy}}">生成家庭二维码</button>
+        <button wx:if="{{management.code}}" class="danger" data-mode="close" bindtap="code" disabled="{{busy}}">关闭家庭码</button>
+      </view>
+    </view>
+
+    <!-- Section 3: Partner Linked Network -->
+    <view class="card accordion-card">
+      <button class="accordion-head" data-panel="partner" bindtap="togglePanel">
+        <view class="grow">
+          <view class="acc-title">伴侣双家庭联图</view>
+          <view class="acc-sub">{{partnerLinks.length ? '已关联 ' + partnerLinks.length + ' 组伴侣家庭' : '婚后在一张族谱看双方亲属，空间各自独立'}}</view>
+        </view>
+        <image class="acc-caret {{openPanel === 'partner' ? 'open' : ''}}" src="/assets/ui/chevron-muted.png" mode="aspectFit" aria-hidden="true" />
+      </button>
+      <view wx:if="{{openPanel === 'partner'}}" class="accordion-body">
+        <view wx:for="{{partnerLinks}}" wx:key="id" class="sub-card">
+          <view class="item-title">{{item.otherFamilyName}} · {{item.status === 'active' ? '已联结' : '待确认'}}</view>
+          <view class="muted small">{{item.personAName}} ↔ {{item.personBName || '待指定配偶'}}</view>
+          <block wx:if="{{item.canRespond}}">
+            <picker range="{{people}}" range-key="name" value="{{respondPersonIndex}}" data-key="respondPersonIndex" bindchange="pick"><view>本家庭对应配偶：{{people[respondPersonIndex].name}} ▾</view></picker>
+            <view class="actions">
+              <button class="secondary" data-id="{{item.id}}" data-approve="0" bindtap="respondPartner" disabled="{{busy}}">拒绝</button>
+              <button class="primary" data-id="{{item.id}}" data-approve="1" bindtap="respondPartner" disabled="{{busy}}">同意联图</button>
             </view>
-            <picker range="{{item.peopleA}}" range-key="name" value="{{item.pickA || 0}}" data-link-index="{{index}}" data-field="pickA" bindchange="pickSharedChild">
-              <view class="label">甲方子女 · {{item.peopleA[item.pickA || 0].name}}</view>
-            </picker>
-            <picker range="{{item.peopleB}}" range-key="name" value="{{item.pickB || 0}}" data-link-index="{{index}}" data-field="pickB" bindchange="pickSharedChild">
-              <view class="label">乙方子女 · {{item.peopleB[item.pickB || 0].name}}</view>
-            </picker>
-            <button class="secondary" data-link-index="{{index}}" bindtap="addSharedChild" disabled="{{busy}}">确认为同一位共同子女</button>
-          </view>
+          </block>
+          <block wx:elif="{{item.status === 'active'}}">
+            <view class="actions">
+              <button class="primary" data-id="{{item.id}}" bindtap="openPartnerTree">查看伴侣联图</button>
+              <button wx:if="{{item.canManage}}" class="secondary" data-id="{{item.id}}" bindtap="unlinkPartner" disabled="{{busy}}">解除联结</button>
+            </view>
+            <view wx:if="{{item.canManage && item.peopleA.length && item.peopleB.length}}" class="shared-children-box">
+              <view class="small">共同子女去重核对（已配对 {{item.sharedChildViews.length}} 对）</view>
+              <view wx:for="{{item.sharedChildViews}}" wx:for-item="pair" wx:for-index="pidx" wx:key="childAId" class="row between">
+                <text class="muted small">{{pair.nameA}} ↔ {{pair.nameB}}</text>
+                <text class="danger small" data-link-id="{{item.id}}" data-pair-index="{{pidx}}" bindtap="removeSharedChild">取消配对</text>
+              </view>
+              <picker range="{{item.peopleA}}" range-key="name" value="{{item.pickA || 0}}" data-link-index="{{index}}" data-field="pickA" bindchange="pickSharedChild">
+                <view>甲方子女：{{item.peopleA[item.pickA || 0].name}} ▾</view>
+              </picker>
+              <picker range="{{item.peopleB}}" range-key="name" value="{{item.pickB || 0}}" data-link-index="{{index}}" data-field="pickB" bindchange="pickSharedChild">
+                <view>乙方子女：{{item.peopleB[item.pickB || 0].name}} ▾</view>
+              </picker>
+              <button class="secondary" data-link-index="{{index}}" bindtap="addSharedChild" disabled="{{busy}}">确认为同一位共同子女</button>
+            </view>
+          </block>
+        </view>
+        <view wx:if="{{management.admin && people.length}}" class="sub-card">
+          <view class="small">发起新的伴侣联图</view>
+          <picker range="{{people}}" range-key="name" value="{{partnerPersonIndex}}" data-key="partnerPersonIndex" bindchange="pick"><view>本家庭配偶人物：{{people[partnerPersonIndex].name}} ▾</view></picker>
+          <input type="number" maxlength="6" value="{{partnerCode}}" data-field="partnerCode" bindinput="input" placeholder="对方家庭的 6 位家庭码"/>
+          <input maxlength="30" value="{{partnerHint}}" data-field="partnerHint" bindinput="input" placeholder="对方配偶姓名（选填）"/>
+          <button class="primary" bindtap="requestPartnerLink" disabled="{{busy}}">发送联图申请</button>
+        </view>
+      </view>
+    </view>
+
+    <!-- Section 4: Merge Two Families -->
+    <view wx:if="{{management.admin || merge}}" class="card accordion-card">
+      <button class="accordion-head" data-panel="merge" bindtap="togglePanel">
+        <view class="grow">
+          <view class="acc-title">合并两个家庭</view>
+          <view class="acc-sub">{{merge ? merge.aName + ' 与 ' + merge.bName + ' · ' + merge.label : '把同一家人各自建立的两个家庭合二为一'}}</view>
+        </view>
+        <image class="acc-caret {{openPanel === 'merge' ? 'open' : ''}}" src="/assets/ui/chevron-muted.png" mode="aspectFit" aria-hidden="true" />
+      </button>
+      <view wx:if="{{openPanel === 'merge'}}" class="accordion-body">
+        <form wx:if="{{!merge || merge.status === 'reverted' || merge.status === 'declined' || (merge.status === 'done' && !merge.canUndo)}}" bindsubmit="start">
+          <input wx:if="{{!invite}}" name="code" type="number" maxlength="6" placeholder="对方的 6 位家庭码"/>
+          <button class="primary" form-type="submit" disabled="{{busy}}">发起合并申请</button>
+        </form>
+        <block wx:if="{{merge}}">
+          <view class="small">{{merge.aName}} 与 {{merge.bName}} · {{merge.label}}</view>
+          <form wx:if="{{merge.status === 'pending' && userId === merge.adminB}}" bindsubmit="response">
+            <input name="name" value="{{merge.aName}}" maxlength="40" placeholder="合并后的家庭名"/>
+            <picker range="{{adminOptions}}" value="{{adminIndex}}" data-key="adminIndex" bindchange="pick"><view>合并后管理员：{{adminOptions[adminIndex]}} ▾</view></picker>
+            <button class="primary" form-type="submit" data-mode="approve" disabled="{{busy}}">同意合并</button>
+          </form>
+          <button wx:if="{{merge.status === 'pending' || merge.status === 'pairing'}}" class="secondary" bindtap="decline" disabled="{{busy}}">取消合并</button>
+
+          <block wx:if="{{merge.status === 'pairing'}}">
+            <view class="muted small">合并后的家庭：{{merge.name}} · 管理员：{{merge.adminId === merge.adminA ? '发起方' : '接受方'}}</view>
+            <block wx:if="{{userId === merge.adminA}}">
+              <picker wx:for="{{matches}}" wx:key="id" range="{{matchOptions}}" range-key="name" value="{{item.choice}}" data-index="{{index}}" bindchange="match">
+                <view>{{item.name}} → {{matchOptions[item.choice].name}}<text wx:if="{{item.matchScore && item.choice}}" class="pill">{{item.matchScore}}分</text></view>
+                <view wx:if="{{item.matchReasonText && item.choice}}" class="muted small">{{item.matchReasonText}}</view>
+              </picker>
+            </block>
+            <view wx:if="{{mergePreview}}" class="preview-box">
+              <view class="subheading">合并影响预览</view>
+              <view wx:if="{{mergePreview.conflicts.length}}" class="error">
+                <view wx:for="{{mergePreview.conflicts}}" wx:key="message">{{item.message}}</view>
+              </view>
+              <view wx:elif="{{mergePreview.generationDelta !== null && mergePreview.generationDelta !== undefined}}" class="small">辈分自动对齐（0 冲突）</view>
+              <view class="small">将合并档案（{{mergePreview.mergedPeople.length}} 对）：</view>
+              <view wx:for="{{mergePreview.mergedPeople}}" wx:key="b" class="muted small">· {{item.leftName}} 合并 {{item.rightName}}（共 {{item.combinedStories}} 篇故事）</view>
+              <view class="small">保留独立分支：发起方 {{mergePreview.unpairedLeft.length}} 位 · 对方 {{mergePreview.unpairedRight.length}} 位</view>
+              <view wx:for="{{mergePreview.visibilityImpacts}}" wx:key="personId" class="muted small">· {{item.personName}}：{{item.summary}}</view>
+            </view>
+            <button wx:if="{{userId === merge.adminA}}" class="primary section" bindtap="confirm" disabled="{{busy || (mergePreview && !mergePreview.canConfirm)}}">确认配对并合并</button>
+          </block>
+          <button wx:if="{{merge.status === 'approved' || merge.status === 'migrating' || merge.status === 'reverting'}}" class="primary" bindtap="resume" disabled="{{busy}}">继续处理</button>
+          <button wx:if="{{merge.canUndo}}" class="secondary" bindtap="undo" disabled="{{busy}}">撤销合并</button>
         </block>
       </view>
-      <block wx:if="{{management.admin && people.length}}">
-        <picker range="{{people}}" range-key="name" value="{{partnerPersonIndex}}" data-key="partnerPersonIndex" bindchange="pick"><view class="label">本家庭配偶人物 · {{people[partnerPersonIndex].name}}</view></picker>
-        <input type="number" maxlength="6" value="{{partnerCode}}" data-field="partnerCode" bindinput="input" placeholder="对方家庭的六位家庭码"/>
-        <input maxlength="30" value="{{partnerHint}}" data-field="partnerHint" bindinput="input" placeholder="对方配偶姓名（选填）"/>
-        <button class="secondary section" bindtap="requestPartnerLink" disabled="{{busy}}">发起伴侣联图</button>
-      </block>
     </view>
 
-    <view class="card section" wx:if="{{management.admin || merge}}">
-      <view class="subheading">合并家庭</view>
-      <form wx:if="{{!merge || merge.status === 'reverted' || merge.status === 'declined' || (merge.status === 'done' && !merge.canUndo)}}" bindsubmit="start">
-        <input wx:if="{{!invite}}" name="code" type="number" maxlength="6" placeholder="对方的六位家庭码"/>
-        <button form-type="submit" disabled="{{busy}}">发起合并申请</button>
-      </form>
-      <block wx:if="{{merge}}">
-        <view>{{merge.aName}} 与 {{merge.bName}} · {{merge.label}}</view>
-        <form wx:if="{{merge.status === 'pending' && userId === merge.adminB}}" bindsubmit="response">
-          <input name="name" value="{{merge.aName}}" maxlength="40" placeholder="合并后的家庭名"/>
-          <picker range="{{adminOptions}}" value="{{adminIndex}}" data-key="adminIndex" bindchange="pick"><view>合并后管理员 · {{adminOptions[adminIndex]}}</view></picker>
-          <button form-type="submit" data-mode="approve" disabled="{{busy}}">同意合并</button>
-        </form>
-        <button wx:if="{{merge.status === 'pending' || merge.status === 'pairing'}}" bindtap="decline" disabled="{{busy}}">取消合并</button>
-
-        <block wx:if="{{merge.status === 'pairing'}}">
-          <view>合并后的家庭 · {{merge.name}}</view>
-          <view>管理员 · {{merge.adminId === merge.adminA ? '发起方' : '接受方'}}</view>
-
-          <block wx:if="{{userId === merge.adminA}}">
-            <picker wx:for="{{matches}}" wx:key="id" range="{{matchOptions}}" range-key="name" value="{{item.choice}}" data-index="{{index}}" bindchange="match">
-              <view>{{item.name}} · {{matchOptions[item.choice].name}}<text wx:if="{{item.matchScore && item.choice}}" class="pill">{{item.matchScore}}分</text></view>
-              <view wx:if="{{item.matchReasonText && item.choice}}" class="muted small">{{item.matchReasonText}}</view>
-            </picker>
-          </block>
-
-          <view wx:if="{{mergePreview}}" class="preview-box">
-            <view class="subheading">合并关系与权限预览</view>
-            <view wx:if="{{mergePreview.conflicts.length}}" class="error">
-              <view wx:for="{{mergePreview.conflicts}}" wx:key="message">{{item.message}}</view>
-            </view>
-            <view wx:elif="{{mergePreview.generationDelta !== null && mergePreview.generationDelta !== undefined}}" class="small">辈分自动对齐：对方分支偏移 {{mergePreview.generationDelta > 0 ? '+' + mergePreview.generationDelta : mergePreview.generationDelta}} 代（0 冲突）</view>
-            <view class="small">将合为同一档案（{{mergePreview.mergedPeople.length}} 对）：</view>
-            <view wx:for="{{mergePreview.mergedPeople}}" wx:key="b" class="muted small">· {{item.leftName}} 合并 {{item.rightName}}（共 {{item.combinedStories}} 篇故事）</view>
-            <view class="small section">保留独立的未配对分支：发起方 {{mergePreview.unpairedLeft.length}} 位 · 对方 {{mergePreview.unpairedRight.length}} 位</view>
-            <view wx:for="{{mergePreview.visibilityImpacts}}" wx:key="personId" class="muted small">· {{item.personName}}：{{item.summary}}</view>
-          </view>
-
-          <button wx:if="{{userId === merge.adminA}}" class="primary section" bindtap="confirm" disabled="{{busy || (mergePreview && !mergePreview.canConfirm)}}">确认配对并合并</button>
+    <!-- Section 5: Admin Handover -->
+    <view class="card accordion-card">
+      <button class="accordion-head" data-panel="handover" bindtap="togglePanel">
+        <view class="grow">
+          <view class="acc-title">管理员交接</view>
+          <view class="acc-sub">{{management.handover ? '有待处理的交接事项' : '将家庭管理权移交给其他成员'}}</view>
+        </view>
+        <image class="acc-caret {{openPanel === 'handover' ? 'open' : ''}}" src="/assets/ui/chevron-muted.png" mode="aspectFit" aria-hidden="true" />
+      </button>
+      <view wx:if="{{openPanel === 'handover'}}" class="accordion-body">
+        <block wx:if="{{management.handover}}">
+          <view class="small">{{management.handover.mode === 'offer' ? '等待对方接受' : '成员正在申请接任'}}</view>
+          <button wx:if="{{management.handover.mode === 'offer' && management.handover.to === userId}}" class="primary" data-mode="accept" bindtap="admin">接受移交</button>
+          <button wx:if="{{management.handover.mode === 'succeed' || management.admin || management.handover.to === userId}}" class="secondary" data-mode="cancel" bindtap="admin">{{management.handover.mode === 'succeed' ? '提出异议' : '取消交接'}}</button>
         </block>
-        <button wx:if="{{merge.status === 'approved' || merge.status === 'migrating' || merge.status === 'reverting'}}" bindtap="resume" disabled="{{busy}}">继续处理</button>
-        <button wx:if="{{merge.canUndo}}" bindtap="undo" disabled="{{busy}}">撤销合并</button>
-      </block>
+        <block wx:elif="{{management.admin && users.length}}">
+          <picker range="{{users}}" range-key="name" value="{{transferIndex}}" data-key="transferIndex" bindchange="pick"><view>接任人：{{users[transferIndex].name}} ▾</view></picker>
+          <button class="primary" bindtap="admin" data-mode="offer" disabled="{{busy}}">移交管理员</button>
+        </block>
+        <button wx:elif="{{!management.admin && ownerPerson}}" class="secondary" bindtap="admin" data-mode="succeed" disabled="{{busy}}">申请接任管理员</button>
+        <view wx:else class="muted small">暂无可移交的已加入成员</view>
+      </view>
     </view>
 
-    <view class="card section">
-      <view class="subheading">家庭协作记录</view>
-      <view wx:if="{{!auditLogs.length}}" class="muted small">暂无协作留痕</view>
-      <view wx:for="{{auditLogs}}" wx:key="id" class="list-row">
-        <view class="small">{{item.actorName}} · {{item.summary}}</view>
-        <view class="time">{{item.when}}</view>
+    <!-- Section 6: Quiet Family Audit Log -->
+    <view class="card accordion-card">
+      <button class="accordion-head" data-panel="audit" bindtap="togglePanel">
+        <view class="grow">
+          <view class="acc-title">家庭协作记录</view>
+          <view class="acc-sub">{{auditLogs.length ? '最近 ' + auditLogs.length + ' 条操作留痕' : '暂无协作留痕'}}</view>
+        </view>
+        <image class="acc-caret {{openPanel === 'audit' ? 'open' : ''}}" src="/assets/ui/chevron-muted.png" mode="aspectFit" aria-hidden="true" />
+      </button>
+      <view wx:if="{{openPanel === 'audit'}}" class="accordion-body">
+        <view wx:if="{{!auditLogs.length}}" class="muted small">暂无协作留痕</view>
+        <view wx:for="{{auditLogs}}" wx:key="id" class="list-row">
+          <view class="small">{{item.actorName}} · {{item.summary}}</view>
+          <view class="time">{{item.when}}</view>
+        </view>
       </view>
     </view>
   </block>

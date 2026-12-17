@@ -87,8 +87,12 @@
 .moments-head{display:flex;align-items:center;justify-content:space-between;margin:8px 0 14px}
 .moments-head .subheading{margin:0}
 .museum .moment-add-btn{width:auto;min-height:38px;padding:6px 14px;font-size:var(--caption-size)}
-.moment-form{background:#fff}
-.mood-row{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 10px}
+.moment-form{background:var(--surface)}
+.moment-textarea{min-height:112px;background:var(--bg);margin-bottom:10px}
+.moment-role-bar{display:flex;align-items:center;justify-content:space-between;margin-top:8px;padding:4px 2px}
+.role-edit-link{font-size:var(--caption-size);color:var(--accent);font-weight:500}
+.role-input{margin-top:8px;background:var(--bg)}
+.mood-row{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 8px}
 .moment-wall{display:flex;flex-direction:column;gap:12px;padding-bottom:84px}
 .moment-card{background:#fff;border:1px solid var(--line);border-radius:16px;padding:16px;box-shadow:var(--shadow-card)}
 .moment-body{font-size:var(--small-size);color:var(--ink);line-height:1.75;margin:10px 0}

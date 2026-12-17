@@ -1,4 +1,17 @@
 @import "../../app.wxss";
 input,textarea{font-size:var(--small-size)}input{height:52px}.label,.muted,.small{font-size:var(--caption-size)}
-.time-result{margin-top:10px;color:var(--muted);font-size:var(--caption-size)}.time-toggle{min-height:44px;width:auto;margin:8px 0 0;padding:8px 0;background:transparent;border:0;text-align:left;color:var(--accent);font-size:var(--caption-size)}
-.form-row{margin-top:16px;font-size:var(--small-size)}.picker{padding:14px;min-height:52px;background:var(--wash);border-radius:12px;font-size:var(--control-size)}.quote{padding:16px;border-left:3px solid var(--strong-line);background:var(--wash);font-size:var(--small-size);color:var(--muted)}.issue{font-size:var(--small-size);color:#8b4c32;margin-top:12px}
+.first-label{margin-top:4px}
+.clean-field{background:var(--bg)}
+.meta-chips-label{font-size:var(--caption-size);color:var(--muted);margin:14px 0 8px}
+.meta-chips{display:flex;flex-wrap:wrap;gap:8px}
+.meta-chip{width:auto;min-height:36px;padding:5px 12px;border:1px solid var(--line);border-radius:999px;background:var(--bg);color:var(--ink);font-size:var(--caption-size);font-weight:500}
+.meta-chip.active,.meta-chip.is-marked{background:var(--accent);border-color:var(--accent);color:#fff}
+.sub-panel{margin-top:12px;padding:14px;border-radius:14px;background:var(--wash);border:1px solid var(--line)}
+.custom-type-input{margin-top:10px}
+.date-fields{gap:8px;margin-top:10px}
+.time-result{margin-top:10px;color:var(--muted);font-size:var(--caption-size)}
+.time-toggle{min-height:40px;width:auto;margin:6px 0 0;padding:6px 0;background:transparent;border:0;text-align:left;color:var(--accent);font-size:var(--caption-size)}
+.form-row{margin-top:14px;font-size:var(--small-size)}
+.picker{padding:10px 14px;min-height:44px;background:var(--surface);border:1px solid var(--line);border-radius:12px;font-size:var(--control-size)}
+.quote{padding:14px;border-left:3px solid var(--accent);background:var(--wash);border-radius:8px;font-size:var(--small-size);color:var(--muted)}
+.issue{font-size:var(--small-size);color:var(--warning);margin-top:12px}

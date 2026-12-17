@@ -3,6 +3,7 @@ const account = require('../../services/account');
 const cloud = require('../../services/cloudClient');
 const { openPage } = require('../../utils/navigation');
 const { familyTimeline, featured } = require('../../services/museum');
+const { graph } = require('../../services/relationshipGraph');
 const { createPlayer } = require('../../services/audio');
 const { uid } = require('../../services/repository');
 const { modal } = require('../../utils/page');
@@ -23,6 +24,8 @@ Page(readablePage({
     showMomentForm: false,
     momentContent: '',
     momentRole: '',
+    defaultMomentRole: '',
+    editingMomentRole: false,
     moodTags: MOOD_TAGS,
     momentMood: '暖心',
     momentBusy: false,
@@ -268,7 +271,27 @@ Page(readablePage({
     }
   },
   toggleMomentForm() {
-    this.setData({ showMomentForm: !this.data.showMomentForm, error: '' });
+    const next = !this.data.showMomentForm;
+    const defaultMomentRole = next ? this.resolveDefaultMomentRole() : this.data.defaultMomentRole;
+    this.setData({ showMomentForm: next, defaultMomentRole, editingMomentRole: false, error: '' });
+  },
+  toggleRoleEdit() {
+    this.setData({ editingMomentRole: !this.data.editingMomentRole });
+  },
+  resolveDefaultMomentRole() {
+    const session = account.snapshot();
+    const fam = session && (session.families || []).find(f => f.id === (this.data.activeFamilyId || session.familyId));
+    const targetId = this.targetPersonId();
+    if (!fam || !targetId) return '';
+    const self = (fam.people || []).find(p => p.isSelf);
+    if (!self) return '';
+    if (self.id === targetId) return '本人';
+    try {
+      const g = graph(fam, { focusId: targetId });
+      return g.kinship(self.id, targetId) || '';
+    } catch (e) {
+      return '';
+    }
   },
   inputMoment(e) {
     this.setData({ [e.currentTarget.dataset.field]: e.detail.value });
@@ -290,10 +313,10 @@ Page(readablePage({
         personId,
         requestId: uid('moment'),
         content,
-        authorRole: this.data.momentRole,
+        authorRole: String(this.data.momentRole || '').trim() || this.data.defaultMomentRole || '',
         moodTag: this.data.momentMood
       });
-      this.setData({ momentContent: '', momentRole: '', showMomentForm: false });
+      this.setData({ momentContent: '', momentRole: '', editingMomentRole: false, showMomentForm: false });
       await this.loadMoments();
       wx.showToast({ title: '已贴上印象墙', icon: 'success' });
     } catch (e) {

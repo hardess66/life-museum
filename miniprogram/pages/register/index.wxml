@@ -1,16 +1,76 @@
-<view class="page" style="{{readingStyle}}">
-  <view class="heading">{{creating ? '创建家庭' : '家里有人已经建好了吗？'}}</view>
-  <view wx:if="{{error}}" class="error">{{error}}</view>
-  <block wx:if="{{!creating}}">
-    <button class="primary section" bindtap="join">有，加入已有家庭</button>
-    <button class="secondary section" bindtap="create">还没有，创建家庭</button>
-  </block>
-  <form wx:else bindsubmit="register" class="onboarding section">
-    <view class="field-label">我的姓名</view><input name="personName" maxlength="30"/>
-    <view class="field-label">性别</view><picker range="{{genders}}" value="{{genderIndex}}" bindchange="gender"><view class="picker">{{genders[genderIndex]}}</view></picker>
-    <view class="field-label">出生日期</view><input name="birthDate" maxlength="10" placeholder="年份或年-月-日（选填）"/>
-    <view class="field-label">家庭名称</view><input name="familyName" value="我们这一家" maxlength="40"/>
-    <button class="primary section" form-type="submit" loading="{{busy}}" disabled="{{busy}}">创建</button>
-    <button class="section" bindtap="back" disabled="{{busy}}">返回</button>
-  </form>
+<view class="page register-page" style="{{readingStyle}}">
+  <view class="ambient-orb orb-top" aria-hidden="true"></view>
+  <view class="ambient-orb orb-bottom" aria-hidden="true"></view>
+
+  <view class="register-inner">
+    <view wx:if="{{error}}" class="error">{{error}}</view>
+
+    <!-- Step 0: Warm entry split -->
+    <block wx:if="{{!creating}}">
+      <view class="reg-hero">
+        <view class="reg-emblem">
+          <image class="reg-emblem-icon" src="/assets/ui/family-blue.png" mode="aspectFit" aria-hidden="true" />
+        </view>
+        <view class="heading reg-heading">家里有人建好记忆册了吗？</view>
+      </view>
+
+      <view class="choice-stack">
+        <button class="choice-card primary-card" bindtap="join" hover-class="pressed">
+          <view class="choice-icon-wrap primary-icon-wrap">
+            <image class="ui-icon" src="/assets/ui/family-white.png" mode="aspectFit" aria-hidden="true" />
+          </view>
+          <view class="choice-body">
+            <view class="choice-title">有，加入已有家庭</view>
+            <view class="choice-sub">扫一扫家人的二维码，或输入家庭码</view>
+          </view>
+          <image class="choice-arrow" src="/assets/ui/chevron-white.png" mode="aspectFit" aria-hidden="true" />
+        </button>
+
+        <button class="choice-card" bindtap="create" hover-class="pressed">
+          <view class="choice-icon-wrap warm-icon-wrap">
+            <image class="ui-icon" src="/assets/ui/add-blue.png" mode="aspectFit" aria-hidden="true" />
+          </view>
+          <view class="choice-body">
+            <view class="choice-title">还没有，创建我的家庭</view>
+            <view class="choice-sub">填一下您的称呼，马上开始记录</view>
+          </view>
+          <image class="choice-arrow" src="/assets/ui/chevron-muted.png" mode="aspectFit" aria-hidden="true" />
+        </button>
+      </view>
+    </block>
+
+    <!-- Step 1: Minimalist 1-question name card with live initial avatar -->
+    <block wx:else>
+      <view class="row between step-row">
+        <text class="step-tag">创建家庭</text>
+        <text class="back-link" bindtap="back">返回上一步</text>
+      </view>
+      <view class="heading reg-heading">怎么称呼您？</view>
+
+      <view class="card name-hero-card">
+        <view class="name-input-row">
+          <view class="live-avatar {{personName ? 'has-name' : ''}}">{{personName ? personName[0] : '我'}}</view>
+          <input class="hero-input" value="{{personName}}" maxlength="30" data-field="personName" bindinput="input" placeholder="输入您的姓名或常用称呼" placeholder-style="color:#8a949e" focus="{{true}}"/>
+        </view>
+
+        <button class="fold-toggle" bindtap="toggleExtra">
+          <text>{{showExtra ? '收起更多信息' : '顺手修改家庭名、性别或生日（选填）'}}</text>
+          <image class="fold-caret {{showExtra ? 'open' : ''}}" src="/assets/ui/chevron-muted.png" mode="aspectFit" aria-hidden="true" />
+        </button>
+
+        <block wx:if="{{showExtra}}">
+          <text class="label">家庭名称</text>
+          <input class="sub-input" value="{{familyName}}" maxlength="40" data-field="familyName" bindinput="input" placeholder="留空默认「我们这一家」"/>
+          <text class="label">性别</text>
+          <view class="pill-row">
+            <button wx:for="{{genders}}" wx:key="*this" class="choice-pill {{genderIndex === index ? 'active' : ''}}" data-index="{{index}}" bindtap="pickGender">{{item}}</button>
+          </view>
+          <text class="label">出生日期（选填）</text>
+          <input class="sub-input" value="{{birthDate}}" maxlength="10" data-field="birthDate" bindinput="input" placeholder="如 1958 或 1958-08-16"/>
+        </block>
+      </view>
+
+      <button class="primary submit-start-btn" bindtap="submitCreate" loading="{{busy}}" disabled="{{busy}}" hover-class="pressed">开始使用人生博物馆</button>
+    </block>
+  </view>
 </view>

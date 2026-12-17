@@ -1,12 +1,45 @@
-<view class="page" style="{{readingStyle}}">
-<view class="heading">加入已有家庭</view><view wx:if="{{error}}" class="error">{{error}}</view>
-<view wx:for="{{requests}}" wx:key="id" class="card section">
-  <view>{{item.status === 'pending' ? '等待管理员审核' : item.status === 'approved' ? '申请已通过' : '申请未通过'}}</view>
-  <button wx:if="{{item.status === 'approved'}}" data-index="{{index}}" bindtap="enter">进入家庭</button>
-  <button wx:if="{{item.status === 'pending'}}" bindtap="status">刷新</button>
-</view>
-<form class="section" bindsubmit="submit"><view class="field-label">家庭码</view><input type="number" maxlength="6" name="code" value="{{code}}" placeholder="六位家庭码"/><button bindtap="scan">扫家庭码</button>
-<view class="field-label">我的姓名</view><input name="name" maxlength="30"/>
-<view class="field-label">我和家人的关系</view><input name="relation" maxlength="80" placeholder="例如：我是王建国的女儿"/>
-<button class="primary section" form-type="submit" loading="{{busy}}" disabled="{{busy}}">提交申请</button></form>
+<view class="page join-page" style="{{readingStyle}}">
+  <view class="heading">加入已有家庭</view>
+  <view wx:if="{{error}}" class="error">{{error}}</view>
+
+  <view wx:for="{{requests}}" wx:key="id" class="card status-card">
+    <view class="subheading">{{item.status === 'pending' ? '等待家人确认' : item.status === 'approved' ? '申请已通过' : '申请未通过'}}</view>
+    <button wx:if="{{item.status === 'approved'}}" class="primary section" data-index="{{index}}" bindtap="enter">进入家庭</button>
+    <button wx:if="{{item.status === 'pending'}}" class="secondary section" bindtap="status">刷新状态</button>
+  </view>
+
+  <!-- Step 1: Scan QR first (big friendly primary CTA) -->
+  <block wx:if="{{!codeReady}}">
+    <view class="card scan-card">
+      <button class="primary scan-hero-btn" bindtap="scan" hover-class="pressed">
+        <image class="scan-icon" src="/assets/ui/photo-white.png" mode="aspectFit" aria-hidden="true" />
+        <text>扫一扫家庭二维码</text>
+      </button>
+
+      <button class="fold-toggle" bindtap="toggleManualCode">
+        <text>{{showManualCode ? '收起手动输入' : '没有二维码？手动输入 6 位家庭码'}}</text>
+        <image class="fold-caret {{showManualCode ? 'open' : ''}}" src="/assets/ui/chevron-muted.png" mode="aspectFit" aria-hidden="true" />
+      </button>
+
+      <block wx:if="{{showManualCode}}">
+        <input class="code-input" type="number" maxlength="6" value="{{code}}" data-field="code" bindinput="input" placeholder="输入 6 位数字家庭码"/>
+        <button class="secondary section" bindtap="confirmCode" disabled="{{code.length < 6}}">下一步</button>
+      </block>
+    </view>
+  </block>
+
+  <!-- Step 2: Code confirmed -> only ask who you are -->
+  <block wx:else>
+    <view class="code-badge-row">
+      <text class="code-badge">家庭码 · {{code}}</text>
+      <text class="reenter-link" bindtap="resetCode">换一个码</text>
+    </view>
+    <view class="card">
+      <text class="label first-label">怎么称呼您？</text>
+      <input class="clean-input" value="{{name}}" maxlength="30" data-field="name" bindinput="input" placeholder="输入您的姓名或常用称呼" focus="{{true}}"/>
+      <text class="label">您是家里哪位？（方便管理员认出您）</text>
+      <input class="clean-input" value="{{relation}}" maxlength="80" data-field="relation" bindinput="input" placeholder="如：王建国的女儿"/>
+    </view>
+    <button class="primary section" bindtap="submitJoin" loading="{{busy}}" disabled="{{busy}}">提交加入申请</button>
+  </block>
 </view>

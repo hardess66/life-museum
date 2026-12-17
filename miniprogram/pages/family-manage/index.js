@@ -26,7 +26,12 @@ Page(
       partnerHint: '',
       respondPersonIndex: 0,
       // Quiet family collaboration audit trail (no red dots)
-      auditLogs: []
+      auditLogs: [],
+      openPanel: ''
+    },
+    togglePanel(e) {
+      const p = e.currentTarget.dataset.panel;
+      this.setData({ openPanel: this.data.openPanel === p ? '' : p });
     },
     onLoad(q) {
       this.familyId = q.familyId;
@@ -73,6 +78,15 @@ Page(
             }))
           };
         });
+        const defaultOpen =
+          this.data.openPanel ||
+          (m.requests && m.requests.length
+            ? 'requests'
+            : this.invite || m.mergeId
+              ? 'merge'
+              : partnerLinks.some((l) => l.canRespond)
+                ? 'partner'
+                : '');
         this.setData({
           family: f,
           management: m,
@@ -89,6 +103,7 @@ Page(
           matches: [],
           partnerLinks,
           auditLogs: (auditRes.logs || []).map((row) => ({ ...row, when: fmt(row.createdAt) })),
+          openPanel: defaultOpen,
           invite: !!this.invite,
           error: ''
         });

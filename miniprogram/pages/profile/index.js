@@ -6,6 +6,7 @@ const api = require('../../services/apiClient');
 const { openPage } = require('../../utils/navigation');
 const { checkPrivateMemoSafe } = require('../../services/sensitiveGuard');
 const { options, kinds, kindValues, genders, genderValues } = require('../../services/relationshipOptions');
+const haptics = require('../../utils/haptics');
 
 const PRESET_TAGS = ['教师', '木匠', '工人', '农民', '医生', '军人', '工程师', '慈父', '慈母', '手艺人', '创业者', '热心邻里'];
 const MEMO_CATEGORIES = ['文稿存放', '保单线索', '纪念账号', '其他线索'];
@@ -14,7 +15,12 @@ Page(
   readablePage({
     data: {
       creating: false,
+      createStep: 1,
+      showKindChoice: false,
       showMoreFields: false,
+      basicOpen: true,
+      basicExtraOpen: false,
+      bioOpen: false,
       people: [],
       targetIndex: 0,
       options,
@@ -36,7 +42,6 @@ Page(
       bio: '',
       storyCount: 0,
       draftingBio: false,
-      // Private clue memo (strictly visible to self & single designated manager only)
       memoVisible: false,
       memoOpen: false,
       memoCanEdit: false,
@@ -49,7 +54,6 @@ Page(
       memoManagerIndex: 0,
       memoBusy: false,
       memoError: '',
-      // Archive audit trail (quiet log, no red dots)
       auditOpen: false,
       auditLogs: [],
       busy: false,
@@ -77,8 +81,11 @@ Page(
           : ['母亲', '女儿'].includes(q.label)
             ? 'female'
             : '';
+        // If relation is pre-chosen (from node quick action) or filling placeholder, skip directly to step 2 (name)
+        const createStep = placeholder || relationIndex >= 0 || !family.people.length ? 2 : 1;
         this.setData({
           creating: true,
+          createStep,
           showMoreFields: false,
           placeholder: !!placeholder,
           people: family.people,
@@ -97,6 +104,9 @@ Page(
           const tags = Array.isArray(p.identityTags) ? p.identityTags : [];
           this.setData({
             showMoreFields: true,
+            basicOpen: true,
+            basicExtraOpen: !!(p.customKinship || p.birthPlace || p.occupation),
+            bioOpen: false,
             name: p.name,
             birthDate: p.birthDate || String(p.birthYear || ''),
             deathDate: p.deathDate || String(p.deathYear || ''),
@@ -116,8 +126,46 @@ Page(
         }
       }
     },
+    pickRelationTile(e) {
+      const idx = Number(e.currentTarget.dataset.index);
+      const label = options[idx];
+      haptics.tap();
+      const next = { relationIndex: idx, createStep: 2, error: '' };
+      if (['父亲', '儿子'].includes(label)) next.genderIndex = 1;
+      else if (['母亲', '女儿'].includes(label)) next.genderIndex = 2;
+      else next.genderIndex = 0;
+      this.setData(next);
+    },
+    backToRelationStep() {
+      haptics.tap();
+      this.setData({ createStep: 1, error: '' });
+    },
+    toggleKindChoice() {
+      this.setData({ showKindChoice: !this.data.showKindChoice });
+    },
+    pickKindChip(e) {
+      haptics.tap();
+      this.setData({ kindIndex: Number(e.currentTarget.dataset.index) });
+    },
+    pickGenderChip(e) {
+      haptics.tap();
+      this.setData({ genderIndex: Number(e.currentTarget.dataset.index) });
+    },
+    pickMemoCategoryChip(e) {
+      haptics.tap();
+      this.setData({ memoCategoryIndex: Number(e.currentTarget.dataset.index) });
+    },
     toggleMoreFields() {
       this.setData({ showMoreFields: !this.data.showMoreFields });
+    },
+    toggleBasicCard() {
+      this.setData({ basicOpen: !this.data.basicOpen });
+    },
+    toggleBasicExtra() {
+      this.setData({ basicExtraOpen: !this.data.basicExtraOpen });
+    },
+    toggleBioCard() {
+      this.setData({ bioOpen: !this.data.bioOpen });
     },
     input(e) {
       this.setData({ [e.currentTarget.dataset.field]: e.detail.value });
@@ -243,7 +291,7 @@ Page(
     },
     async savePrivateMemo() {
       if (this.data.memoBusy || !this._personId) return;
-      this.setData({ memoBusy: true, memoError: '' });
+      this.setData({ memoBusy: true, error: '', memoError: '' });
       try {
         const chosen = this.data.memoCandidates[this.data.memoManagerIndex];
         await cloud.call('savePrivateMemo', {

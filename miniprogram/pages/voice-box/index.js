@@ -4,8 +4,14 @@ const cloud = require('../../services/cloudClient');
 const { uid } = require('../../services/repository');
 const { getRecorderService } = require('../../services/audio');
 const { modal } = require('../../utils/page');
+const haptics = require('../../utils/haptics');
 
 const CATEGORIES = ['乡音寄语', '婴儿奶音', '家庭祝福', '日常声音'];
+
+function defaultVoiceTitle(category) {
+  const d = new Date(Date.now() + 8 * 3600000);
+  return (d.getUTCMonth() + 1) + '月' + d.getUTCDate() + '日 ' + category;
+}
 
 Page(readablePage({
   data: {
@@ -13,6 +19,7 @@ Page(readablePage({
     canRecord: false,
     categories: CATEGORIES,
     categoryIndex: 0,
+    showMoreFields: false,
     title: '',
     note: '',
     recording: false,
@@ -78,11 +85,20 @@ Page(readablePage({
   input(e) {
     this.setData({ [e.currentTarget.dataset.field]: e.detail.value });
   },
-  chooseCategory(e) {
-    this.setData({ categoryIndex: Number(e.detail.value) });
+  chooseCategoryChip(e) {
+    haptics.tap();
+    this.setData({ categoryIndex: Number(e.currentTarget.dataset.index) });
+  },
+  toggleMoreFields() {
+    this.setData({ showMoreFields: !this.data.showMoreFields });
+  },
+  rerecord() {
+    haptics.tap();
+    this.setData({ tempAudioPath: '', tempDuration: 0, seconds: 0, error: '' });
   },
   toggleRecord() {
     if (this.data.busy) return;
+    haptics.tap();
     const rec = getRecorderService();
     if (this.data.recording) {
       rec.stop(this._recordKey, false);
@@ -97,8 +113,8 @@ Page(readablePage({
   },
   async saveCapsule() {
     if (this.data.busy || !this.data.tempAudioPath) return;
-    const title = String(this.data.title || '').trim();
-    if (!title) { this.setData({ error: '请给这段声音起个名字' }); return; }
+    const category = CATEGORIES[this.data.categoryIndex] || CATEGORIES[0];
+    const title = String(this.data.title || '').trim() || defaultVoiceTitle(category);
     this.setData({ busy: true, error: '' });
     try {
       const asset = await cloud.call('reserveAsset', {
@@ -114,11 +130,11 @@ Page(readablePage({
         requestId: uid('cap'),
         assetId: ready.id,
         title,
-        category: CATEGORIES[this.data.categoryIndex],
+        category,
         note: this.data.note,
         duration: this.data.tempDuration
       });
-      this.setData({ title: '', note: '', tempAudioPath: '', tempDuration: 0, seconds: 0 });
+      this.setData({ title: '', note: '', showMoreFields: false, tempAudioPath: '', tempDuration: 0, seconds: 0 });
       await this.reload();
       wx.showToast({ title: '已存入留声匣', icon: 'success' });
     } catch (e) {
@@ -150,7 +166,7 @@ Page(readablePage({
   },
   async removeCapsule(e) {
     const id = e.currentTarget.dataset.id;
-    const ok = await modal({ title: '删除这段留声？', confirmColor: '#a33c37' });
+    const ok = await modal({ title: '删除这段留声？', confirmColor: '#b04a44' });
     if (!ok.confirm) return;
     try {
       await cloud.call('deleteVoiceCapsule', { personId: this._personId, capsuleId: id });

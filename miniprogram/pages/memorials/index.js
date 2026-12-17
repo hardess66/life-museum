@@ -3,10 +3,12 @@ const account = require('../../services/account');
 const cloud = require('../../services/cloudClient');
 const { uid } = require('../../services/repository');
 const { modal } = require('../../utils/page');
+const haptics = require('../../utils/haptics');
 
 Page(readablePage({
   data: {
     personName: '',
+    defaultAuthorName: '',
     canManage: false,
     canWrite: false,
     memorials: [],
@@ -14,6 +16,9 @@ Page(readablePage({
     invites: [],
     reading: null,
     showEditor: false,
+    createMode: '',
+    showAuthorFields: false,
+    showGuestBox: false,
     title: '',
     authorName: '',
     authorRelation: '',
@@ -39,7 +44,8 @@ Page(readablePage({
     if (!session) { wx.reLaunch({ url: '/pages/login/index' }); return; }
     this._personId = this._personId || account.active().personId;
     const ctx = account.personContext(this._personId);
-    this.setData({ personName: ctx.person.name, loading: true, error: '' });
+    const defaultAuthorName = (session.user && session.user.nickname) || '';
+    this.setData({ personName: ctx.person.name, defaultAuthorName, loading: true, error: '' });
     try {
       const res = await cloud.call('listMemorials', { personId: this._personId });
       const fmt = ts => new Date(ts + 8 * 3600000).toISOString().slice(0, 10);
@@ -61,7 +67,31 @@ Page(readablePage({
     this.setData({ [e.currentTarget.dataset.field]: e.detail.value });
   },
   toggleEditor() {
-    this.setData({ showEditor: !this.data.showEditor, reading: null, error: '' });
+    haptics.tap();
+    this.setData({
+      showEditor: !this.data.showEditor,
+      createMode: '',
+      showAuthorFields: false,
+      reading: null,
+      error: ''
+    });
+  },
+  pickCreateMode(e) {
+    const mode = e.currentTarget.dataset.mode;
+    haptics.tap();
+    this.setData({ createMode: mode, error: '' });
+    if (mode === 'ocr') {
+      this.ocrManuscript();
+    }
+  },
+  resetCreateMode() {
+    this.setData({ createMode: '', error: '' });
+  },
+  toggleAuthorFields() {
+    this.setData({ showAuthorFields: !this.data.showAuthorFields });
+  },
+  toggleGuestBox() {
+    this.setData({ showGuestBox: !this.data.showGuestBox });
   },
   openReading(e) {
     const id = e.currentTarget.dataset.id;
@@ -90,7 +120,7 @@ Page(readablePage({
         sourceType: res.sourceType || 'wechat',
         sourceUrl: res.sourceUrl || url
       });
-      wx.showToast({ title: '已抓取快照', icon: 'success' });
+      wx.showToast({ title: '已读取文章', icon: 'success' });
     } catch (e) {
       this.setData({ error: e.message });
     } finally {
@@ -116,26 +146,34 @@ Page(readablePage({
       wx.showToast({ title: '已识别手稿文字', icon: 'success' });
     } catch (e) {
       if (!/cancel/i.test(e.errMsg || '')) this.setData({ error: e.message });
+      else if (!this.data.content) this.setData({ createMode: '' });
     } finally {
       this.setData({ busy: false });
     }
   },
   async saveMemorial() {
     if (this.data.busy) return;
+    const content = String(this.data.content || '').trim();
+    if (!content) { this.setData({ error: '请先填写或识别正文内容' }); return; }
+    const firstLine = content.split('\n')[0].trim().slice(0, 20);
+    const title = String(this.data.title || '').trim() || firstLine || ('怀念' + this.data.personName);
+    const authorName = String(this.data.authorName || '').trim() || this.data.defaultAuthorName || '家人';
     this.setData({ busy: true, error: '' });
     try {
       await cloud.call('saveMemorial', {
         personId: this._personId,
         requestId: uid('mem'),
-        title: this.data.title,
-        authorName: this.data.authorName,
+        title,
+        authorName,
         authorRelation: this.data.authorRelation,
-        content: this.data.content,
+        content,
         sourceType: this.data.sourceType,
         sourceUrl: this.data.sourceUrl
       });
       this.setData({
         showEditor: false,
+        createMode: '',
+        showAuthorFields: false,
         title: '',
         authorName: '',
         authorRelation: '',
@@ -154,7 +192,7 @@ Page(readablePage({
   },
   async deleteMemorial(e) {
     const id = e.currentTarget.dataset.id;
-    const ok = await modal({ title: '删除这篇纪念文章？', confirmColor: '#a33c37' });
+    const ok = await modal({ title: '删除这篇纪念文章？', confirmColor: '#b04a44' });
     if (!ok.confirm) return;
     try {
       await cloud.call('deleteMemorial', { personId: this._personId, memorialId: id });
